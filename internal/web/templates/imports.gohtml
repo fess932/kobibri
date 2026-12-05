@@ -20,7 +20,7 @@
   <div class="warn-row critical" role="alert"><p>{{t $L (msg "warn.translatorDown" $d.Translator.URL)}}</p></div>
 </div>
 {{else if $d.Translator.Enabled}}
-<p class="hint">{{t $L (msg "imports.translating" $d.Translator.Model)}}</p>
+<p class="hint">{{t $L (msg "imports.translating" (printf "%s @ %s" $d.Translator.Model $d.Translator.Active))}}</p>
 {{end}}
 {{if $d.Pending}}
 <p class="note">{{t $L (msg "imports.waitingTranslator" (join $d.Pending ", "))}}</p>

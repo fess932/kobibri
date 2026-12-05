@@ -55,7 +55,7 @@ func fakeModelServer(t *testing.T) *httptest.Server {
 func newTranslatingImporter(t *testing.T, src *fakeSource, modelURL string) *Importer {
 	t.Helper()
 	im, _ := newImporter(t, src)
-	im.model = llm.NewClient(modelURL, "test-model")
+	im.model = llm.NewPool([]string{modelURL}, "test-model")
 	im.translated = source.Wrap(src, filepath.Join(t.TempDir(), "translations"), translate.New(im.model))
 	im.registry = &novel.Registry{}
 	im.registry.Register(im.translated)
@@ -142,7 +142,7 @@ func TestTranslatorDownWaitsInsteadOfFailing(t *testing.T) {
 	}
 
 	up := fakeModelServer(t)
-	im.model.BaseURL = up.URL
+	im.model.Clients()[0].BaseURL = up.URL
 	if !im.translateRound(ctx) {
 		t.Fatal("the model is back, yet nothing was translated")
 	}

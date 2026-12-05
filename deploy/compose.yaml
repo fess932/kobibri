@@ -41,7 +41,8 @@ services:
       KOBIBRI_IMPORT_CHECK_EVERY: 24h
       # Books from English sites (freewebnovel.com) are translated into Russian
       # by a model on a machine with a GPU, through any OpenAI-compatible API
-      # (LM Studio, Ollama). Unset, they are imported in English.
+      # (LM Studio, Ollama). Several addresses, comma-separated, are tried in
+      # turn: whichever answers translates. Unset, books stay in English.
       # KOBIBRI_TRANSLATE_URL: http://192.168.1.20:1234/v1
       # KOBIBRI_TRANSLATE_MODEL: gemma-4-12b-it
       # The image already defaults to debug, which is what you want while a

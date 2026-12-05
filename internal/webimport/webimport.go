@@ -80,7 +80,7 @@ type Importer struct {
 
 	foreign    *freewebnovel.Source
 	translated *source.Translated
-	model      *llm.Client
+	model      *llm.Pool
 	translator translatorState
 	wake       chan struct{}
 	// booksDir is where the assembled EPUBs live. It doubles as the library
@@ -119,7 +119,7 @@ func New(opts Options) (*Importer, error) {
 	}
 	im.foreign = freewebnovel.NewSource(freewebnovel.WithBrowser(opts.Browser))
 	if opts.TranslateURL != "" {
-		im.model = llm.NewClient(opts.TranslateURL, opts.TranslateModel)
+		im.model = llm.NewPool(llm.SplitURLs(opts.TranslateURL), opts.TranslateModel)
 		im.translated = source.Wrap(im.foreign, filepath.Join(opts.Root, "translations"), translate.New(im.model))
 		im.translated.Model = opts.TranslateModel
 	}

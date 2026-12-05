@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -60,6 +61,7 @@ func (s *translatorState) record(sourceBookID int64, p source.Progress) {
 type TranslatorStatus struct {
 	Enabled bool
 	URL     string
+	Active  string
 	Model   string
 	Down    bool
 	Reason  string
@@ -81,7 +83,7 @@ func (im *Importer) Translator() TranslatorStatus {
 		}
 	}
 	return TranslatorStatus{
-		Enabled: true, URL: im.model.BaseURL, Model: im.model.Model,
+		Enabled: true, URL: strings.Join(im.model.URLs(), ", "), Active: im.model.Active(), Model: im.model.Model(),
 		Down: s.down, Reason: s.reason, Since: s.since, Waiting: waiting,
 	}
 }
@@ -123,7 +125,7 @@ func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteI
 	if err := im.model.Ping(ctx); err != nil {
 		im.translator.set(err)
 		if p.Translated == 0 {
-			return fmt.Errorf("%w (%s): %v", ErrTranslatorDown, im.model.BaseURL, err)
+			return fmt.Errorf("%w (%s): %v", ErrTranslatorDown, strings.Join(im.model.URLs(), ", "), err)
 		}
 		return nil
 	}

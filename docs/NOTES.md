@@ -379,7 +379,8 @@ person the server belongs to, and UTC would put an evening's reading on the wron
   above applies unchanged. Each import translates one chapter, then rebuilds (owner,
   2026-12-05: one chapter at a time; the device fetches when the reader syncs). A translated
   chapter is written once and never redone on its own: it is the text positions point into.
-  Model on the owner's PC over the LAN (`KOBIBRI_TRANSLATE_URL`); unreachable means wait, not
+  Model on the owner's machines over the LAN (`KOBIBRI_TRANSLATE_URL`, several addresses,
+  whichever answers); none answering means wait, not
   fail — retried every minute, a warning on the dashboard and `/imports`, and a new import
   made meanwhile waits in kv `webimport:pending_translations`. Thinking is off: about 4x
   faster on gemma-4-12b for a small loss. Chromium is in the image for freewebnovel; go-rod

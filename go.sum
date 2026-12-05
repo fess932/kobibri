@@ -4,6 +4,8 @@ github.com/fess932/novelkit v0.7.0 h1:hILL17WkoNDV85v/ebO8Tg/ToVyjVLACKxzmuBAmk2
 github.com/fess932/novelkit v0.7.0/go.mod h1:DEQGa6OFqlr7WLKeqsfXiSkpjNf+or1cz8mlIB+o79s=
 github.com/fess932/ntranslate v0.2.0 h1:tNAe1vsL5r4xscucIc8axliZayYGkIbvTcHkOrnXljc=
 github.com/fess932/ntranslate v0.2.0/go.mod h1:Y0Dc25YX7G4WY74Lb70j5KryLrGZfq/OLj2lhyg48Do=
+github.com/fess932/ntranslate v0.3.0 h1:/QnTk+fu4oK8WaEuCXViKvFKpuqdgncM9uiJk48iH6k=
+github.com/fess932/ntranslate v0.3.0/go.mod h1:Y0Dc25YX7G4WY74Lb70j5KryLrGZfq/OLj2lhyg48Do=
 github.com/gen2brain/jpegli v0.4.2 h1:m8/fIKEgvt+l/rh9STDZcm3wdXoktaPmhki4F3OKpO8=
 github.com/gen2brain/jpegli v0.4.2/go.mod h1:zJ++s4symmKCN1CLkrY0dGXTY3s0NWbd94Rz9KLdCzk=
 github.com/go-rod/rod v0.116.2 h1:A5t2Ky2A+5eD/ZJQr1EfsQSe5rms5Xof/qj296e+ZqA=
