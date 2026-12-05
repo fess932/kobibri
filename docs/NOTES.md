@@ -351,7 +351,8 @@ person the server belongs to, and UTC would put an evening's reading on the wron
   exported from Calibre merges with the library copy. Removing marks the row missing.
 - **Web import** (`internal/webimport` + `fess932/novelkit`, v0.6.0, no workarounds left):
   identity is `weburl:<link>`; re-importing is the update path and keeps earlier chapters
-  byte-identical, so reading positions survive (two tests hold that). Choosing a translation
+  byte-identical, so reading positions survive (two tests hold that; on a device the Kobo
+  downloads the whole book again and still opens it where it was left). Choosing a translation
   is a first-class step and part of the identity key. One download per book at a time;
   periodic chapter check on `KOBIBRI_IMPORT_CHECK_EVERY`. **A check that finds nothing must
   not touch the file** — the file is assembled again only when a chapter was downloaded, the
