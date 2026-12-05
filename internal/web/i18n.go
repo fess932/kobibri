@@ -208,7 +208,19 @@ var catalog = map[string]map[Lang]string{
 	"imports.add":      {LangEN: "Add a book", LangRU: "Добавить книгу"},
 	"imports.link":     {LangEN: "Link", LangRU: "Ссылка"},
 	"imports.lookUp":   {LangEN: "Look up", LangRU: "Найти"},
-	"imports.rebuild":  {LangEN: "Rebuild", LangRU: "Пересобрать"},
+	"imports.lookingUp": {
+		LangEN: "Opening the book's page… Sites read through a browser, such as freewebnovel.com, can take up to a minute.",
+		LangRU: "Открываю страницу книги… Сайты, которые читаются через браузер (freewebnovel.com), отвечают до минуты.",
+	},
+	"imports.siteBlocked": {
+		LangEN: "The site showed its bot check (Cloudflare) and did not let kobibri's browser through. Books cannot be downloaded from it here; try a link to the same title on another site.",
+		LangRU: "Сайт показал проверку на ботов (Cloudflare) и не пустил браузер kobibri. Отсюда скачать не получится — попробуйте ссылку на этот тайтл с другого сайта.",
+	},
+	"imports.siteSlow": {
+		LangEN: "The site did not answer in two minutes. Try again later.",
+		LangRU: "Сайт не ответил за две минуты. Попробуйте позже.",
+	},
+	"imports.rebuild": {LangEN: "Rebuild", LangRU: "Пересобрать"},
 	"imports.rebuildHint": {
 		LangEN: "Assemble the file again if the title, description or cover on the site differ from what the file was built from. Every reader then downloads the book again.",
 		LangRU: "Собрать файл заново, если название, описание или обложка на сайте отличаются от тех, из которых он собран. Тогда все читалки скачают книгу заново.",

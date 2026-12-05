@@ -107,6 +107,7 @@
       submitter.disabled = true;
     }
     form.setAttribute("aria-busy", "true");
+    var stopNote = busyNote(form);
 
     var done;
     if (method === "GET") {
@@ -118,6 +119,7 @@
       done = go(action.href, { method: "POST", body: body }, { push: true });
     }
     done.finally(function () {
+      stopNote();
       if (!document.body.contains(form)) return;
       form.removeAttribute("aria-busy");
       if (submitter) {
@@ -126,6 +128,26 @@
       }
     });
   });
+
+  function busyNote(form) {
+    var text = form.dataset.busyNote;
+    if (!text) return function () {};
+    var note = document.createElement("p");
+    note.className = "busy-note";
+    note.setAttribute("role", "status");
+    var started = Date.now();
+    var tick = function () {
+      note.textContent = text + " " + Math.round((Date.now() - started) / 1000) + " s";
+    };
+    tick();
+    var timer = setInterval(tick, 1000);
+    var row = form.querySelector(".form-row");
+    (row || form).insertAdjacentElement(row ? "afterend" : "beforeend", note);
+    return function () {
+      clearInterval(timer);
+      note.remove();
+    };
+  }
 
   function formData(form, submitter) {
     try {

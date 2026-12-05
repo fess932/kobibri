@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -56,7 +57,7 @@ func (s *Server) handleImportLookup(w http.ResponseWriter, r *http.Request) {
 
 	editions, err := s.imports.Editions(r.Context(), link)
 	if err != nil {
-		s.renderImports(w, r, chapters, link, nil, "", err.Error())
+		s.renderImports(w, r, chapters, link, nil, "", lookupError(langOf(r), err))
 		return
 	}
 
@@ -69,6 +70,16 @@ func (s *Server) handleImportLookup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.renderImports(w, r, chapters, link, editions, "", "")
+}
+
+func lookupError(lang Lang, err error) string {
+	switch {
+	case errors.Is(err, webimport.ErrSiteBlocked):
+		return T(lang, "imports.siteBlocked")
+	case errors.Is(err, webimport.ErrSiteSlow):
+		return T(lang, "imports.siteSlow")
+	}
+	return err.Error()
 }
 
 func (s *Server) handleImportLookupRevisited(w http.ResponseWriter, r *http.Request) {

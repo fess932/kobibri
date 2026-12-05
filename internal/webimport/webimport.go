@@ -44,7 +44,9 @@ var (
 	// ErrNotFound means the site says there is no such book. It is worth its own
 	// error because the site answers exactly the same way for a title that is
 	// only visible to a signed-in account, and an access token is the fix.
-	ErrNotFound = errors.New("the site has no such book, or it is only visible to a signed-in account")
+	ErrNotFound    = errors.New("the site has no such book, or it is only visible to a signed-in account")
+	ErrSiteBlocked = errors.New("the site did not let the browser through its bot check")
+	ErrSiteSlow    = errors.New("the site did not answer in time")
 )
 
 // resolve finds the provider for a link and extracts the book's slug from it.
@@ -83,6 +85,7 @@ type Importer struct {
 	model      *llm.Pool
 	translator translatorState
 	wake       chan struct{}
+	challenged chan struct{}
 	// booksDir is where the assembled EPUBs live. It doubles as the library
 	// path of the web source, so the ordinary file resolution applies.
 	booksDir string
@@ -115,9 +118,9 @@ func New(opts Options) (*Importer, error) {
 	im := &Importer{
 		store: opts.Store, jobs: jobs,
 		booksDir: booksDir, runner: newRunner(),
-		wake: make(chan struct{}, 1),
+		wake: make(chan struct{}, 1), challenged: make(chan struct{}, 1),
 	}
-	im.foreign = freewebnovel.NewSource(browserOption(opts.Browser))
+	im.foreign = freewebnovel.NewSource(browserOption(opts.Browser), freewebnovel.WithNotifier(im.browserNotice))
 	if opts.TranslateURL != "" {
 		im.model = llm.NewPool(llm.SplitURLs(opts.TranslateURL), opts.TranslateModel)
 		im.translated = source.Wrap(im.foreign, filepath.Join(opts.Root, "translations"), translate.New(im.model))
@@ -187,7 +190,7 @@ func (im *Importer) Editions(ctx context.Context, rawURL string) ([]Edition, err
 		return nil, err
 	}
 
-	book, err := src.Book(ctx, remoteID)
+	book, err := im.lookupBook(ctx, src, remoteID)
 	if err != nil {
 		return nil, im.explain(err)
 	}
@@ -778,4 +781,57 @@ func browserOption(browser string) freewebnovel.Option {
 		}
 	}
 	return freewebnovel.WithBrowser(browser)
+}
+
+var (
+	lookupTimeout   = 2 * time.Minute
+	challengeWindow = 30 * time.Second
+)
+
+func (im *Importer) browserNotice(n freewebnovel.Notice) {
+	slog.Debug("freewebnovel", "kind", n.Kind, "msg", n.Message, "attempt", n.Attempt)
+	if n.Kind == "challenge" {
+		select {
+		case im.challenged <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (im *Importer) lookupBook(ctx context.Context, src novel.Source, remoteID string) (*novel.Book, error) {
+	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
+	defer cancel()
+	select {
+	case <-im.challenged:
+	default:
+	}
+	blocked := make(chan struct{})
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-im.challenged:
+		case <-done:
+			return
+		}
+		select {
+		case <-time.After(challengeWindow):
+			close(blocked)
+			cancel()
+		case <-done:
+		}
+	}()
+	book, err := src.Book(ctx, remoteID)
+	if err == nil {
+		return book, nil
+	}
+	select {
+	case <-blocked:
+		return nil, ErrSiteBlocked
+	default:
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return nil, ErrSiteSlow
+	}
+	return nil, err
 }
