@@ -349,7 +349,7 @@ person the server belongs to, and UTC would put an evening's reading on the wron
   a series is not a matter of visiting ten book pages.
 - **Uploads** land in one source of their own at priority 0. Metadata from the EPUB, so a file
   exported from Calibre merges with the library copy. Removing marks the row missing.
-- **Web import** (`internal/webimport` + `fess932/novelkit`, v0.6.0, no workarounds left):
+- **Web import** (`internal/webimport` + `fess932/novelkit`, v0.7.0, no workarounds left):
   identity is `weburl:<link>`; re-importing is the update path and keeps earlier chapters
   byte-identical, so reading positions survive (two tests hold that; on a device the Kobo
   downloads the whole book again and still opens it where it was left). Choosing a translation

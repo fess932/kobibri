@@ -3,7 +3,7 @@ module github.com/fess932/kobibri
 go 1.27.4
 
 require (
-	github.com/fess932/novelkit v0.6.1-0.20261205142026-17f6bab4adfc
+	github.com/fess932/novelkit v0.7.0
 	github.com/google/uuid v1.6.0
 	golang.org/x/crypto v0.59.0
 	golang.org/x/image v0.48.0
