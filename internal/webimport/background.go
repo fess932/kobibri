@@ -9,6 +9,7 @@ import (
 
 	"github.com/fess932/novelkit/job"
 
+	"github.com/fess932/kobibri/internal/events"
 	"github.com/fess932/kobibri/internal/store"
 )
 
@@ -62,12 +63,12 @@ func (s Status) Percent() int {
 type runner struct {
 	mu      sync.Mutex
 	running map[string]*Status
-	changes *changes
+	events  *events.Bus
 }
 
 func newRunner() *runner { return &runner{running: map[string]*Status{}} }
 
-func (r *runner) notify() { r.changes.notify() }
+func (r *runner) notify() { r.events.Publish(events.Imports) }
 
 func key(url, editionID string) string { return url + "#" + editionID }
 

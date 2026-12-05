@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/fess932/kobibri/internal/events"
 	"github.com/fess932/kobibri/internal/httpx"
 	"github.com/fess932/kobibri/internal/store"
 )
@@ -84,6 +85,8 @@ func (h *Handler) handleRenameTag(w http.ResponseWriter, r *http.Request) {
 
 	if err := store.RenameTag(r.Context(), h.store.Writer(), tagID, req.Name); err != nil {
 		slog.Debug("renaming collection", "tag", tagID, "err", err)
+	} else {
+		h.events.Publish(events.Library)
 	}
 	httpx.WriteEmptyJSON(w)
 }
@@ -94,6 +97,8 @@ func (h *Handler) handleDeleteTag(w http.ResponseWriter, r *http.Request) {
 	if h.ownsTag(r, tagID) {
 		if err := store.DeleteTag(r.Context(), h.store.Writer(), tagID); err != nil {
 			slog.Debug("deleting collection", "tag", tagID, "err", err)
+		} else {
+			h.events.Publish(events.Library)
 		}
 	}
 	httpx.WriteEmptyJSON(w)

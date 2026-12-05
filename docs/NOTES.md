@@ -409,15 +409,16 @@ person the server belongs to, and UTC would put an evening's reading on the wron
   works without it; `hx-boost="false"` opts out (sign-in, file downloads). htmx 4 inheritance is
   explicit: an attribute meant for children needs `:inherited`. Confirmations are `hx-confirm`;
   `static/app.js` only keeps what htmx has no attribute for (scroll, flash in the URL, copy,
-  autosubmit, the lookup timer). Interactivity is events, not timers. One SSE stream, `/events`, held by every
-  page (`#events`, `hx-preserve` so a boosted navigation keeps it), carries topic names:
-  `imports`, `library`, `sources`, `devices`, `users`, `uploads`. Any POST that succeeds announces
-  its section (`publishMutations`); a scan, a Kobo request and every importer change
-  (`Importer.Changed`) announce theirs. A live area refetches itself on its topic
-  (`hx-trigger="<topic> from:body"`) and is morphed in: the page body for most pages, the
-  `imports-live` block on the imports page, whose row actions are `hx-morph-skip` so an open form
-  survives. Clocks ("5 min ago", "47 s") are `<time data-ago|data-since>` ticked in the browser
-  from the phrases in `<meta name="kobibri-time">`; nothing is fetched to move a clock. The
+  autosubmit, the lookup timer). Interactivity is events, not timers. `internal/events` is one bus of
+  topics (`library`, `sources`, `devices`, `users`, `uploads`, `imports`); main makes it and hands
+  it to every component, and each publishes where it changes state: the scheduler after a scan,
+  the importer on any step, the Kobo handler on a device check-in, progress, a deletion or a
+  collection, the prewarmer and the text index after a book is ready. A browser action names its
+  topics in the route table (`s.emits(handler, topics...)`), announced only on success. `/events`
+  relays the bus as SSE; `#events` holds it across navigations (`hx-preserve`). A page lists its
+  topics in `pageTopics` and its body refetches and morphs on them; the imports page morphs only
+  `imports-live`, whose row actions are `hx-morph-skip` so an open form survives. Clocks are
+  `<time data-ago|data-since>` ticked in the browser; nothing is fetched to move one. The
   translation loop sleeps until poked; only an unreachable model or site is retried on a timer.
   Never put `<noscript><meta http-equiv="refresh">` in a page: htmx parses swapped HTML with
   scripting off, the meta becomes live and reloads the page every few seconds. Assets are

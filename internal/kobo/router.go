@@ -12,6 +12,7 @@ import (
 
 	"github.com/fess932/kobibri/internal/covers"
 	"github.com/fess932/kobibri/internal/ebookconv"
+	"github.com/fess932/kobibri/internal/events"
 	"github.com/fess932/kobibri/internal/httpx"
 	"github.com/fess932/kobibri/internal/kepubconv"
 	"github.com/fess932/kobibri/internal/store"
@@ -19,7 +20,8 @@ import (
 
 // Handler serves the Kobo store sync API.
 type Handler struct {
-	store *store.Store
+	store  *store.Store
+	events *events.Bus
 	urls  httpx.URLBuilder
 	proxy *Proxy
 	// resources is the base map for /v1/initialization, kept on disk.
@@ -66,6 +68,7 @@ type Options struct {
 	// SyncBatch overrides how many books one sync response covers. Zero picks
 	// the default; tests use a small value to exercise the continuation path.
 	SyncBatch int
+	Events    *events.Bus
 }
 
 func New(opts Options) *Handler {
@@ -81,6 +84,7 @@ func New(opts Options) *Handler {
 		covers:    opts.Covers,
 		index:     opts.Index,
 		syncBatch: opts.SyncBatch,
+		events:    opts.Events,
 	}
 }
 

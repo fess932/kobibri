@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fess932/kobibri/internal/events"
 	"github.com/fess932/kobibri/internal/httpx"
 	"github.com/fess932/kobibri/internal/store"
 )
@@ -103,6 +104,8 @@ func (h *Handler) handlePutState(w http.ResponseWriter, r *http.Request) {
 		if err := h.saveReadingState(r.Context(), device, resolved, status,
 			bookmark, rs.Statistics, rs.StatusInfo, now); err != nil {
 			slog.Error("saving reading state", "book", resolved, "err", err)
+		} else {
+			h.events.Publish(events.Library)
 		}
 
 		if h.index != nil {
@@ -312,6 +315,7 @@ func (h *Handler) handleDeleteBook(w http.ResponseWriter, r *http.Request) {
 		slog.Error("recording on-device deletion", "device", device.ID, "book", resolved, "err", err)
 	} else {
 		slog.Info("device deleted a book", "device", device.ID, "book", resolved)
+		h.events.Publish(events.Devices)
 	}
 
 	w.WriteHeader(http.StatusNoContent)

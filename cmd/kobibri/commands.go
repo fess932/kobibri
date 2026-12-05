@@ -15,6 +15,7 @@ import (
 	"github.com/fess932/kobibri/internal/config"
 	"github.com/fess932/kobibri/internal/covers"
 	"github.com/fess932/kobibri/internal/ebookconv"
+	"github.com/fess932/kobibri/internal/events"
 	"github.com/fess932/kobibri/internal/httpx"
 	"github.com/fess932/kobibri/internal/ingest"
 	"github.com/fess932/kobibri/internal/kepubconv"
@@ -340,7 +341,7 @@ func cmdImport(ctx context.Context, cfg *config.Config, args []string) error {
 	}
 	defer func() { _ = st.Close() }()
 
-	im, err := webimport.New(importOptions(st, cfg))
+	im, err := webimport.New(importOptions(st, cfg, nil))
 	if err != nil {
 		return err
 	}
@@ -520,7 +521,9 @@ func cmdServe(ctx context.Context, cfg *config.Config, args []string) error {
 
 	scanner := ingest.NewScanner(st, cfg.TmpDir())
 	scanner.KeepCopiesIn(cfg.LibraryDir())
+	bus := events.New()
 	scheduler := ingest.NewScheduler(scanner, st)
+	scheduler.Events = bus
 
 	urls := httpx.URLBuilder{
 		Base:       cfg.BaseURL,
@@ -550,7 +553,7 @@ func cmdServe(ctx context.Context, cfg *config.Config, args []string) error {
 	// something here that can turn them into EPUB.
 	ingest.SetConverter(ebookCache.BestFor)
 
-	importer, err := webimport.New(importOptions(st, cfg))
+	importer, err := webimport.New(importOptions(st, cfg, bus))
 	if err != nil {
 		return err
 	}
@@ -573,18 +576,20 @@ func cmdServe(ctx context.Context, cfg *config.Config, args []string) error {
 	// Reading statistics are measured in words, and the only thing that says
 	// where a reported position sits is the book itself.
 	indexer := textindex.New(st, kepubCache, ebookCache)
+	indexer.Events = bus
 
 	koboHandler := kobo.New(kobo.Options{
 		Store: st, URLs: urls,
 		ProxyUpstream: cfg.ProxyUpstream,
 		ResourcesFile: cfg.KoboResourcesPath(),
 		Kepub:         kepubCache, Covers: coverCache, Ebook: ebookCache,
-		Index: indexer,
+		Index: indexer, Events: bus,
 	})
 
 	// Convert imported books in the background so the web UI can offer the
 	// converted file and no device ever waits on a conversion mid-sync.
 	prewarmer := kepubconv.NewPrewarmer(kepubCache, st, ebookCache)
+	prewarmer.Events = bus
 	// A book the library holds as FB2 or AZW3 keeps its cover in a format only
 	// its own reader understands. The converted EPUB is the first moment one can
 	// be taken out at all, so that is where it is done.
@@ -618,7 +623,7 @@ func cmdServe(ctx context.Context, cfg *config.Config, args []string) error {
 	webServer, err := web.New(ctx, web.Options{
 		Store: st, Scanner: scanner, Scheduler: scheduler,
 		Kepub: kepubCache, Covers: coverCache, Prewarmer: prewarmer, Index: indexer,
-		Ebook: ebookCache, Imports: importer, Uploads: uploads,
+		Ebook: ebookCache, Imports: importer, Uploads: uploads, Events: bus,
 		CacheDir: cfg.CacheDir(),
 		BaseURL:  baseURLString(cfg), ListenAddr: cfg.Listen,
 		AdminPassword: cfg.AdminPassword,
@@ -628,7 +633,7 @@ func cmdServe(ctx context.Context, cfg *config.Config, args []string) error {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("/kobo/", webServer.PublishAfter(koboHandler.Mount(), "devices", "library"))
+	mux.Handle("/kobo/", koboHandler.Mount())
 	mux.Handle("/", webServer.Mount())
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := st.Reader().PingContext(r.Context()); err != nil {
@@ -684,9 +689,9 @@ func cmdServe(ctx context.Context, cfg *config.Config, args []string) error {
 	}
 }
 
-func importOptions(st *store.Store, cfg *config.Config) webimport.Options {
+func importOptions(st *store.Store, cfg *config.Config, bus *events.Bus) webimport.Options {
 	return webimport.Options{
-		Store: st, Root: cfg.ImportsDir(),
+		Store: st, Events: bus, Root: cfg.ImportsDir(),
 		Browser:      cfg.Browser,
 		TranslateURL: cfg.TranslateURL, TranslateModel: cfg.TranslateModel,
 	}

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/fess932/kobibri/internal/events"
 	"github.com/fess932/kobibri/internal/store"
 )
 
@@ -35,6 +36,7 @@ type Prewarmer struct {
 	// It is how a cover gets out of a book the library holds as FB2 or AZW3:
 	// until it is converted there is no EPUB to take one from.
 	OnConverted func(ctx context.Context, bookID, epubPath string)
+	Events      *events.Bus
 
 	mu      sync.Mutex
 	running bool
@@ -125,6 +127,7 @@ func (p *Prewarmer) Pass(ctx context.Context) (int, error) {
 		if p.OnConverted != nil {
 			p.OnConverted(ctx, b.bookID, b.path)
 		}
+		p.Events.Publish(events.Library)
 		converted++
 	}
 	return converted, nil

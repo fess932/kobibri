@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/fess932/kobibri/internal/events"
 	"github.com/fess932/kobibri/internal/httpx"
 	"github.com/fess932/kobibri/internal/store"
 )
@@ -155,6 +156,7 @@ func (h *Handler) authenticate(next http.Handler) http.Handler {
 			h.deny(w, r)
 			return
 		}
+		h.events.Publish(events.Devices)
 
 		// Debug rather than Info: a reader checks in every few minutes and this
 		// would bury everything else. But it has to exist — only the endpoints

@@ -15,6 +15,7 @@ import (
 	"github.com/fess932/ntranslate/source"
 	"github.com/fess932/ntranslate/translate"
 
+	"github.com/fess932/kobibri/internal/events"
 	"github.com/fess932/kobibri/internal/store"
 )
 
@@ -31,7 +32,7 @@ type translatorState struct {
 	reason     string
 	since      time.Time
 	progress   map[int64]source.Progress
-	changes    *changes
+	events     *events.Bus
 }
 
 func (s *translatorState) set(err error) {
@@ -42,7 +43,7 @@ func (s *translatorState) set(err error) {
 			slog.Info("translation model is reachable again", "after", time.Since(s.since).Round(time.Second))
 		}
 		if s.down {
-			s.changes.notify()
+			s.events.Publish(events.Imports)
 		}
 		s.down, s.reason = false, ""
 		return
@@ -52,7 +53,7 @@ func (s *translatorState) set(err error) {
 		slog.Warn("translation model is not reachable; retrying every minute", "err", err)
 	}
 	if !s.down || s.reason != err.Error() {
-		s.changes.notify()
+		s.events.Publish(events.Imports)
 	}
 	s.down, s.reason = true, err.Error()
 }
@@ -64,7 +65,7 @@ func (s *translatorState) record(sourceBookID int64, p source.Progress) {
 		s.progress = map[int64]source.Progress{}
 	}
 	if s.progress[sourceBookID] != p {
-		s.changes.notify()
+		s.events.Publish(events.Imports)
 	}
 	s.progress[sourceBookID] = p
 }
@@ -223,7 +224,7 @@ func (im *Importer) pending(ctx context.Context) []pendingImport {
 }
 
 func (im *Importer) setPending(ctx context.Context, list []pendingImport) {
-	defer im.changes.notify()
+	defer im.events.Publish(events.Imports)
 	raw, _ := json.Marshal(list)
 	if err := store.SetKV(ctx, im.store.Writer(), pendingKey, string(raw)); err != nil {
 		slog.Warn("remembering an import waiting for the translator", "err", err)

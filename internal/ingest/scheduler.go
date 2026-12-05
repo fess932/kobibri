@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/fess932/kobibri/internal/calibre"
+	"github.com/fess932/kobibri/internal/events"
 	"github.com/fess932/kobibri/internal/store"
 )
 
@@ -33,7 +34,7 @@ type Scheduler struct {
 	triggers   map[int64]chan struct{}
 	running    bool
 	onComplete []func()
-	onScanned  []func()
+	Events     *events.Bus
 
 	scanSlot chan struct{}
 	wg       sync.WaitGroup
@@ -84,21 +85,6 @@ func (s *Scheduler) OnScanComplete(fn func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.onComplete = append(s.onComplete, fn)
-}
-
-func (s *Scheduler) OnScanFinished(fn func()) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.onScanned = append(s.onScanned, fn)
-}
-
-func (s *Scheduler) notifyScanned() {
-	s.mu.Lock()
-	callbacks := append([]func(){}, s.onScanned...)
-	s.mu.Unlock()
-	for _, fn := range callbacks {
-		fn()
-	}
 }
 
 func (s *Scheduler) notifyComplete() {
@@ -202,7 +188,7 @@ func (s *Scheduler) scanOnce(ctx context.Context, src *store.Source, fails int) 
 	start := time.Now()
 	res, err := s.scanner.Scan(ctx, src.ID, ScanOptions{})
 	if !errors.Is(err, context.Canceled) {
-		defer s.notifyScanned()
+		defer s.Events.Publish(events.Sources, events.Library)
 	}
 	switch {
 	case err == nil:

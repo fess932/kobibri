@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/fess932/kobibri/internal/kepubconv"
+	"github.com/fess932/kobibri/internal/events"
 	"github.com/fess932/kobibri/internal/store"
 )
 
@@ -27,6 +28,8 @@ type Builder struct {
 
 	mu     sync.Mutex
 	failed map[string]time.Time
+
+	Events *events.Bus
 }
 
 func New(st *store.Store, kepub *kepubconv.Cache, ebook EPUBSource) *Builder {
@@ -159,6 +162,9 @@ func (b *Builder) Sweep(ctx context.Context, limit int) int {
 		if err := b.Ensure(ctx, id); err == nil {
 			done++
 		}
+	}
+	if done > 0 {
+		b.Events.Publish(events.Library)
 	}
 	return done
 }

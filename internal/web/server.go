@@ -16,6 +16,7 @@ import (
 
 	"github.com/fess932/kobibri/internal/covers"
 	"github.com/fess932/kobibri/internal/ebookconv"
+	"github.com/fess932/kobibri/internal/events"
 	"github.com/fess932/kobibri/internal/ingest"
 	"github.com/fess932/kobibri/internal/kepubconv"
 	"github.com/fess932/kobibri/internal/kobo"
@@ -57,7 +58,7 @@ type Server struct {
 	// not parse is a broken build; finding that out when someone opens the page
 	// is finding out too late.
 	apiDoc *kobo.APIDoc
-	events *hub
+	events *events.Bus
 }
 
 type Options struct {
@@ -68,6 +69,7 @@ type Options struct {
 	Covers    *covers.Cache
 	Prewarmer *kepubconv.Prewarmer
 	Imports   *webimport.Importer
+	Events    *events.Bus
 	Ebook     *ebookconv.Cache
 	Uploads   *upload.Store
 	// Index measures books so a reading position can be counted in words.
@@ -87,7 +89,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		imports: opts.Imports, ebook: opts.Ebook, uploads: opts.Uploads,
 		index:    opts.Index,
 		cacheDir: opts.CacheDir, background: ctx,
-		basicAuth: newBasicAuthCache(60 * time.Second), events: newHub(),
+		basicAuth: newBasicAuthCache(60 * time.Second), events: opts.Events,
 		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), listenAddr: opts.ListenAddr,
 	}
 
@@ -104,7 +106,6 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	if err := s.bootstrapAdmin(ctx, opts.AdminPassword); err != nil {
 		return nil, err
 	}
-	s.relayBackgroundChanges(ctx)
 	return s, nil
 }
 
@@ -128,16 +129,16 @@ func (s *Server) Mount() http.Handler {
 	mux.HandleFunc("GET /{$}", s.requireLogin(s.handleDashboard))
 
 	mux.HandleFunc("GET /sources", s.requireAdmin(s.handleSources))
-	mux.HandleFunc("POST /sources", s.requireAdmin(s.handleCreateSource))
+	mux.HandleFunc("POST /sources", s.requireAdmin(s.emits(s.handleCreateSource, events.Sources, events.Library)))
 	// A literal beats a wildcard in ServeMux, so this does not collide with
 	// POST /sources/{id}/... — but it does have to be a distinct path shape.
-	mux.HandleFunc("POST /sources/collections", s.requireAdmin(s.handleSetCollections))
-	mux.HandleFunc("POST /sources/{id}/scan", s.requireAdmin(s.handleScanSource))
-	mux.HandleFunc("POST /sources/{id}/enabled", s.requireAdmin(s.handleToggleSource))
-	mux.HandleFunc("POST /sources/{id}/delete", s.requireAdmin(s.handleDeleteSource))
-	mux.HandleFunc("POST /sources/{id}/edit", s.requireAdmin(s.handleEditSource))
-	mux.HandleFunc("POST /sources/{id}/columns", s.requireAdmin(s.handleSetColumns))
-	mux.HandleFunc("POST /sources/{id}/sharing", s.requireAdmin(s.handleSetSharing))
+	mux.HandleFunc("POST /sources/collections", s.requireAdmin(s.emits(s.handleSetCollections, events.Sources, events.Library)))
+	mux.HandleFunc("POST /sources/{id}/scan", s.requireAdmin(s.emits(s.handleScanSource, events.Sources, events.Library)))
+	mux.HandleFunc("POST /sources/{id}/enabled", s.requireAdmin(s.emits(s.handleToggleSource, events.Sources, events.Library)))
+	mux.HandleFunc("POST /sources/{id}/delete", s.requireAdmin(s.emits(s.handleDeleteSource, events.Sources, events.Library)))
+	mux.HandleFunc("POST /sources/{id}/edit", s.requireAdmin(s.emits(s.handleEditSource, events.Sources, events.Library)))
+	mux.HandleFunc("POST /sources/{id}/columns", s.requireAdmin(s.emits(s.handleSetColumns, events.Sources, events.Library)))
+	mux.HandleFunc("POST /sources/{id}/sharing", s.requireAdmin(s.emits(s.handleSetSharing, events.Sources, events.Library)))
 
 	mux.HandleFunc("GET /api", s.requireLogin(s.handleAPIDocs))
 	mux.HandleFunc("GET /api/kobo.json", s.requireLogin(s.handleAPISpec))
@@ -146,14 +147,14 @@ func (s *Server) Mount() http.Handler {
 	mux.HandleFunc("GET /library", s.requireLogin(s.handleLibrary))
 	mux.HandleFunc("GET /series", s.requireLogin(s.handleSeries))
 	mux.HandleFunc("GET /series/{uuid}", s.requireLogin(s.handleSeriesOne))
-	mux.HandleFunc("POST /books/{id}/series", s.requireAdmin(s.handleSetSeries))
+	mux.HandleFunc("POST /books/{id}/series", s.requireAdmin(s.emits(s.handleSetSeries, events.Library)))
 	mux.HandleFunc("GET /duplicates", s.requireAdmin(s.handleDuplicates))
 	mux.HandleFunc("GET /books/{id}", s.requireLogin(s.handleBook))
-	mux.HandleFunc("POST /books/{id}/hidden", s.requireAdmin(s.handleToggleHidden))
-	mux.HandleFunc("POST /books/{id}/convert", s.requireAdmin(s.handleRebuildKepub))
-	mux.HandleFunc("POST /books/{id}/delete", s.requireAdmin(s.handleDeleteBook))
-	mux.HandleFunc("POST /books/{id}/split/{sb}", s.requireAdmin(s.handleSplit))
-	mux.HandleFunc("POST /books/{id}/rejoin/{sb}", s.requireAdmin(s.handleRejoin))
+	mux.HandleFunc("POST /books/{id}/hidden", s.requireAdmin(s.emits(s.handleToggleHidden, events.Library)))
+	mux.HandleFunc("POST /books/{id}/convert", s.requireAdmin(s.emits(s.handleRebuildKepub, events.Library)))
+	mux.HandleFunc("POST /books/{id}/delete", s.requireAdmin(s.emits(s.handleDeleteBook, events.Library)))
+	mux.HandleFunc("POST /books/{id}/split/{sb}", s.requireAdmin(s.emits(s.handleSplit, events.Library)))
+	mux.HandleFunc("POST /books/{id}/rejoin/{sb}", s.requireAdmin(s.emits(s.handleRejoin, events.Library)))
 	mux.HandleFunc("GET /books/{id}/download/{format}", s.requireLogin(s.handleDownload))
 	mux.HandleFunc("GET /books/{id}/cover", s.requireLogin(s.handleCover))
 	mux.HandleFunc("GET /books/{id}/read", s.requireLogin(s.handleRead))
@@ -163,34 +164,35 @@ func (s *Server) Mount() http.Handler {
 	mux.HandleFunc("GET /books/{id}/page/{pass}/{look}/{path...}", s.handleReadPage)
 
 	mux.HandleFunc("GET /uploads", s.requireLogin(s.handleUploads))
-	mux.HandleFunc("POST /uploads", s.requireLogin(s.handleUpload))
-	mux.HandleFunc("POST /uploads/{id}/remove", s.requireLogin(s.handleUploadRemove))
+	mux.HandleFunc("POST /uploads", s.requireLogin(s.emits(s.handleUpload, events.Uploads, events.Library)))
+	mux.HandleFunc("POST /uploads/{id}/remove", s.requireLogin(s.emits(s.handleUploadRemove, events.Uploads, events.Library)))
+
+	mux.HandleFunc("GET /events", s.requireLogin(s.handleEvents))
 
 	mux.HandleFunc("GET /imports", s.requireLogin(s.handleImports))
 	mux.HandleFunc("POST /imports/lookup", s.requireLogin(s.handleImportLookup))
 	mux.HandleFunc("GET /imports/lookup", s.requireLogin(s.handleImportLookupRevisited))
-	mux.HandleFunc("POST /imports", s.requireLogin(s.handleImportStart))
-	mux.HandleFunc("POST /imports/{id}/refresh", s.requireLogin(s.handleImportRefresh))
-	mux.HandleFunc("POST /imports/{id}/rebuild", s.requireLogin(s.handleImportRebuild))
-	mux.HandleFunc("GET /events", s.requireLogin(s.handleEvents))
-	mux.HandleFunc("POST /imports/{id}/range", s.requireLogin(s.handleImportRange))
-	mux.HandleFunc("POST /imports/{id}/redownload", s.requireLogin(s.handleImportRedownload))
-	mux.HandleFunc("POST /imports/token", s.requireAdmin(s.handleImportToken))
+	mux.HandleFunc("POST /imports", s.requireLogin(s.emits(s.handleImportStart, events.Imports)))
+	mux.HandleFunc("POST /imports/{id}/refresh", s.requireLogin(s.emits(s.handleImportRefresh, events.Imports)))
+	mux.HandleFunc("POST /imports/{id}/rebuild", s.requireLogin(s.emits(s.handleImportRebuild, events.Imports)))
+	mux.HandleFunc("POST /imports/{id}/range", s.requireLogin(s.emits(s.handleImportRange, events.Imports)))
+	mux.HandleFunc("POST /imports/{id}/redownload", s.requireLogin(s.emits(s.handleImportRedownload, events.Imports)))
+	mux.HandleFunc("POST /imports/token", s.requireAdmin(s.emits(s.handleImportToken, events.Imports)))
 
 	mux.HandleFunc("GET /devices", s.requireLogin(s.handleDevices))
-	mux.HandleFunc("POST /devices/tokens", s.requireLogin(s.handleIssueToken))
-	mux.HandleFunc("POST /devices/tokens/{hash}/revoke", s.requireLogin(s.handleRevokeToken))
-	mux.HandleFunc("POST /devices/{id}/resend", s.requireLogin(s.handleResendLibrary))
-	mux.HandleFunc("POST /devices/{id}/tombstones/{book}/forget", s.requireLogin(s.handleForgetTombstone))
+	mux.HandleFunc("POST /devices/tokens", s.requireLogin(s.emits(s.handleIssueToken, events.Devices)))
+	mux.HandleFunc("POST /devices/tokens/{hash}/revoke", s.requireLogin(s.emits(s.handleRevokeToken, events.Devices)))
+	mux.HandleFunc("POST /devices/{id}/resend", s.requireLogin(s.emits(s.handleResendLibrary, events.Devices)))
+	mux.HandleFunc("POST /devices/{id}/tombstones/{book}/forget", s.requireLogin(s.emits(s.handleForgetTombstone, events.Devices)))
 
 	s.mountOPDS(mux)
 
 	mux.HandleFunc("GET /users", s.requireAdmin(s.handleUsers))
-	mux.HandleFunc("POST /users", s.requireAdmin(s.handleCreateUser))
-	mux.HandleFunc("POST /users/{id}/password", s.requireAdmin(s.handleSetPassword))
-	mux.HandleFunc("POST /users/{id}/delete", s.requireAdmin(s.handleDeleteUser))
+	mux.HandleFunc("POST /users", s.requireAdmin(s.emits(s.handleCreateUser, events.Users)))
+	mux.HandleFunc("POST /users/{id}/password", s.requireAdmin(s.emits(s.handleSetPassword, events.Users)))
+	mux.HandleFunc("POST /users/{id}/delete", s.requireAdmin(s.emits(s.handleDeleteUser, events.Users)))
 
-	return s.publishMutations(mux)
+	return mux
 }
 
 // page is the data every template receives.
@@ -211,12 +213,12 @@ type page struct {
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p page) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := s.templates.ExecuteTemplate(w, name, s.pageFor(r, p)); err != nil {
+	if err := s.templates.ExecuteTemplate(w, name, s.pageFor(r, name, p)); err != nil {
 		slog.Error("rendering page", "template", name, "err", err)
 	}
 }
 
-func (s *Server) pageFor(r *http.Request, p page) page {
+func (s *Server) pageFor(r *http.Request, name string, p page) page {
 	if u := userFrom(r.Context()); u != nil {
 		p.User = u
 	}
@@ -234,7 +236,7 @@ func (s *Server) pageFor(r *http.Request, p page) page {
 		p.Error = T(p.Lang, r.URL.Query().Get("err"))
 	}
 	p.BaseURL = s.publicBase(r)
-	if topics := liveTopics[p.Nav]; topics != "" && r.Method == http.MethodGet {
+	if topics := pageTopics[name]; len(topics) > 0 && r.Method == http.MethodGet {
 		q := r.URL.Query()
 		q.Del("ok")
 		q.Del("err")
@@ -242,7 +244,7 @@ func (s *Server) pageFor(r *http.Request, p page) page {
 		if enc := q.Encode(); enc != "" {
 			p.LiveURL += "?" + enc
 		}
-		p.LiveTrigger = liveTrigger(topics)
+		p.LiveTrigger = listensTo(topics)
 	}
 	return p
 }
