@@ -21,12 +21,13 @@ import (
 // fakeSource is a site that exists only in this test: no network, no rate
 // limits, and a chapter count the test controls.
 type fakeSource struct {
-	chapters    int
-	edited      string
-	illustrated bool
-	broken      bool
-	description string
-	fetched     int // how many chapter downloads it actually served
+	chapters     int
+	edited       string
+	illustrated  bool
+	broken       bool
+	description  string
+	fetched      int // how many chapter downloads it actually served
+	failChapters error
 }
 
 const (
@@ -63,6 +64,9 @@ func (f *fakeSource) Book(_ context.Context, bookID string) (*novel.Book, error)
 }
 
 func (f *fakeSource) Chapters(_ context.Context, _, _ string) ([]novel.ChapterInfo, error) {
+	if f.failChapters != nil {
+		return nil, f.failChapters
+	}
 	out := make([]novel.ChapterInfo, 0, f.chapters)
 	for i := 1; i <= f.chapters; i++ {
 		out = append(out, novel.ChapterInfo{

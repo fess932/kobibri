@@ -94,7 +94,7 @@ func TestTranslatedImportGrowsAChapterAtATime(t *testing.T) {
 		t.Fatalf("second import: %+v", second)
 	}
 
-	for im.translateRound(ctx) {
+	for progressed, _ := im.translateRound(ctx); progressed; progressed, _ = im.translateRound(ctx) {
 	}
 	p, ok := im.TranslationProgress(mustSourceBookID(t, im))
 	if !ok || p.Translated != 3 || p.Next != 0 {
@@ -138,7 +138,7 @@ func TestTranslatorDownWaitsInsteadOfFailing(t *testing.T) {
 	}
 
 	im.addPending(ctx, fakeURL, ImportOptions{EditionID: "main"})
-	if im.translateRound(ctx) {
+	if progressed, _ := im.translateRound(ctx); progressed {
 		t.Fatal("a round with the model down made progress")
 	}
 	if got := im.PendingTranslations(ctx); len(got) != 1 {
@@ -147,7 +147,7 @@ func TestTranslatorDownWaitsInsteadOfFailing(t *testing.T) {
 
 	up := fakeModelServer(t)
 	im.model.Clients()[0].BaseURL = up.URL
-	if !im.translateRound(ctx) {
+	if progressed, _ := im.translateRound(ctx); !progressed {
 		t.Fatal("the model is back, yet nothing was translated")
 	}
 	if got := im.PendingTranslations(ctx); len(got) != 0 {
@@ -214,5 +214,20 @@ func TestRunningImportShowsTheTranslationStage(t *testing.T) {
 	}
 	if running := im.Running(); running[0].Translated != 1 {
 		t.Errorf("after the chapter: %+v", running[0])
+	}
+}
+
+func TestBookThatCannotBeReadIsRetriedSoon(t *testing.T) {
+	ctx := context.Background()
+	src := &fakeSource{chapters: 3}
+	model := fakeModelServer(t)
+	im := newTranslatingImporter(t, src, model.URL)
+	if _, err := im.Import(ctx, fakeURL, ImportOptions{EditionID: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	src.failChapters = errors.New("lookup chrome: no such host")
+	progressed, stuck := im.translateRound(ctx)
+	if progressed || !stuck {
+		t.Fatalf("progressed %v, stuck %v: a book that could not be read waits the long idle", progressed, stuck)
 	}
 }

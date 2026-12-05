@@ -176,9 +176,11 @@ func (im *Importer) RunTranslation(ctx context.Context) {
 	}
 	for {
 		wait := translatorIdle
-		if im.translateRound(ctx) {
+		progressed, stuck := im.translateRound(ctx)
+		switch {
+		case progressed:
 			wait = 0
-		} else if im.Translator().Down {
+		case stuck || im.Translator().Down:
 			wait = translatorRetry
 		}
 		if wait == 0 {
@@ -261,19 +263,19 @@ func (im *Importer) startPending(ctx context.Context) bool {
 	return started
 }
 
-func (im *Importer) translateRound(ctx context.Context) bool {
+func (im *Importer) translateRound(ctx context.Context) (progressed, stuck bool) {
 	if im.startPending(ctx) {
-		return true
+		return true, false
 	}
 	imports, err := im.List(ctx)
 	if err != nil {
 		slog.Error("listing imported books", "err", err)
-		return false
+		return false, true
 	}
 	pending := len(im.pending(ctx)) > 0
 	for _, it := range imports {
 		if ctx.Err() != nil {
-			return false
+			return false, false
 		}
 		if it.Provider != im.translated.ID() {
 			continue
@@ -285,6 +287,7 @@ func (im *Importer) translateRound(ctx context.Context) bool {
 		p, err := im.translated.Progress(ctx, remoteID, it.EditionID, it.FromChapter, it.ToChapter)
 		if err != nil {
 			slog.Warn("translation progress", "url", it.URL, "err", err)
+			stuck = true
 			continue
 		}
 		im.translator.record(it.SourceBookID, p)
@@ -294,7 +297,7 @@ func (im *Importer) translateRound(ctx context.Context) bool {
 		pending = true
 		if err := im.model.Ping(ctx); err != nil {
 			im.translator.set(err)
-			return false
+			return false, true
 		}
 		res, err := im.run(ctx, it.URL, ImportOptions{
 			EditionID: it.EditionID, FromChapter: it.FromChapter, ToChapter: it.ToChapter,
@@ -304,19 +307,21 @@ func (im *Importer) translateRound(ctx context.Context) bool {
 			continue
 		case err != nil:
 			slog.Warn("translating", "url", it.URL, "err", err)
+			stuck = true
 			continue
 		}
 		if p2, err := im.translated.Progress(ctx, remoteID, it.EditionID, it.FromChapter, it.ToChapter); err == nil {
 			im.translator.record(it.SourceBookID, p2)
 			if p2.Translated > p.Translated || res.Added > 0 {
-				return true
+				return true, false
 			}
 		}
+		stuck = true
 	}
 	if !pending {
 		im.translator.set(nil)
 	}
-	return false
+	return false, stuck
 }
 
 func (im *Importer) onStep(s translate.Step) {
