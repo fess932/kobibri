@@ -62,7 +62,7 @@
           <td>
             {{if ne .ID $me.ID}}
             <form class="inline-form" method="post" action="/users/{{.ID}}/delete"
-                  data-confirm="{{t $L "users.remove"}} {{.Name}}? {{t $L "users.confirmRemove"}}">
+                  hx-confirm="{{t $L "users.remove"}} {{.Name}}? {{t $L "users.confirmRemove"}}">
               <input type="hidden" name="csrf" value="{{$csrf}}">
               <button class="btn btn-sm btn-bad" type="submit">{{t $L "users.remove"}}</button>
             </form>

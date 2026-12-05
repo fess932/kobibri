@@ -361,8 +361,8 @@ label { display: block; font-size: 0.82rem; color: var(--ink-muted); margin-bott
 .btn:hover { background: var(--surface-sunk); }
 .btn:active:not(:disabled):not(.is-off) { transform: translateY(1px); }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.btn[aria-busy="true"] { cursor: progress; opacity: 1; }
-.btn[aria-busy="true"]::after {
+form.htmx-request .btn[type=submit] { cursor: progress; pointer-events: none; }
+form.htmx-request .btn[type=submit]::after {
   content: ""; width: 0.85em; height: 0.85em; flex: none;
   border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
   animation: spin 0.7s linear infinite;
@@ -394,7 +394,7 @@ html.is-loading::before {
   from { background-position: -50% 0; }
   to   { background-position: 150% 0; }
 }
-form[aria-busy="true"] { cursor: progress; }
+form.htmx-request { cursor: progress; }
 
 /* ---- Library grid: real covers, since we already render them ---- */
 

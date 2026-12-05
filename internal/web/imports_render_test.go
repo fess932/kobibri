@@ -2,6 +2,7 @@ package web
 
 import (
 	"html/template"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -26,6 +27,7 @@ func TestImportsPageShowsTranslationAsItGoes(t *testing.T) {
 			URL: "https://freewebnovel.com/novel/y", Finished: true,
 			Err: "x", ErrKind: "siteBlocked",
 		}},
+		Busy: true,
 		Imported: []webimport.Imported{{
 			BookID: "b1", Title: "Флоридский мужик", URL: "https://freewebnovel.com/novel/x",
 			ChaptersDone: 1, ChaptersTotal: 1, FromChapter: 50,
@@ -48,16 +50,19 @@ func TestImportsPageShowsTranslationAsItGoes(t *testing.T) {
 		}
 	}
 	seen := map[string]bool{}
-	for _, m := range regexp.MustCompile(`id="([^"]+)" data-live`).FindAllStringSubmatch(html, -1) {
+	for _, m := range regexp.MustCompile(` id="([^"]+)"`).FindAllStringSubmatch(html, -1) {
 		if seen[m[1]] {
-			t.Errorf("two parts that update in place share the id %q", m[1])
+			t.Errorf("two elements share the id %q; a morph would mix them up", m[1])
 		}
 		seen[m[1]] = true
 	}
-	for _, id := range []string{"imports-running", "imports-refresh", "imp-0-chapters"} {
-		if !seen[id] {
-			t.Errorf("%q does not update in place", id)
+	for _, want := range []string{`hx-sse:connect="/imports/stream"`, `hx-target="#imports-live"`, `hx-swap="outerMorph"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("the page does not follow the stream: lacks %s", want)
 		}
+	}
+	if !seen["imports-live"] || !strings.Contains(html, `id="imp-0-actions" hx-morph-skip`) {
+		t.Error("the live block or the frozen row actions are missing")
 	}
 }
 
@@ -68,4 +73,24 @@ func mustTemplates(t *testing.T) *template.Template {
 		t.Fatal(err)
 	}
 	return tmpl
+}
+
+func TestTheLiveBlockRendersOnItsOwnAndTravelsAsOneEvent(t *testing.T) {
+	tmpl := mustTemplates(t)
+	var b strings.Builder
+	data := importsData{Enabled: true, Busy: true, Running: []webimport.Status{{URL: "https://example.test/x", Title: "Книга"}}}
+	if err := tmpl.ExecuteTemplate(&b, "imports-live", page{Lang: LangRU, Data: data}); err != nil {
+		t.Fatal(err)
+	}
+	block := b.String()
+	if !strings.HasPrefix(strings.TrimSpace(block), `<div id="imports-live">`) || strings.Contains(block, "<html") {
+		t.Fatalf("the live block is not a bare fragment:\n%s", block)
+	}
+	rec := httptest.NewRecorder()
+	if err := writeEvent(rec, []byte("<p>a</p>\r\n<p>b</p>\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := rec.Body.String(), "data: <p>a</p>\ndata: <p>b</p>\n\n"; got != want {
+		t.Fatalf("event %q, want %q", got, want)
+	}
 }

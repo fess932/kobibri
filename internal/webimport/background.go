@@ -62,9 +62,23 @@ func (s Status) Percent() int {
 type runner struct {
 	mu      sync.Mutex
 	running map[string]*Status
+	changed chan struct{}
 }
 
-func newRunner() *runner { return &runner{running: map[string]*Status{}} }
+func newRunner() *runner {
+	return &runner{running: map[string]*Status{}, changed: make(chan struct{})}
+}
+
+func (r *runner) notify() {
+	close(r.changed)
+	r.changed = make(chan struct{})
+}
+
+func (r *runner) watch() <-chan struct{} {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.changed
+}
 
 func key(url, editionID string) string { return url + "#" + editionID }
 
@@ -79,6 +93,7 @@ func (r *runner) acquire(url, editionID string) bool {
 		return false
 	}
 	r.running[k] = &Status{URL: url, EditionID: editionID, StartedAt: time.Now()}
+	r.notify()
 	return true
 }
 
@@ -87,6 +102,7 @@ func (r *runner) progress(url, editionID string, e job.Event) {
 	defer r.mu.Unlock()
 	if st := r.running[key(url, editionID)]; st != nil {
 		st.Done, st.Total, st.ETA = e.Progress.Done, e.Progress.Total, e.ETA
+		r.notify()
 	}
 }
 
@@ -98,6 +114,7 @@ func (r *runner) update(k string, fn func(*Status)) {
 	defer r.mu.Unlock()
 	if st := r.running[k]; st != nil && !st.Finished {
 		fn(st)
+		r.notify()
 	}
 }
 
@@ -110,6 +127,7 @@ func (r *runner) finish(url, editionID string, res Result, err error) {
 		return
 	}
 	st.Finished = true
+	defer r.notify()
 	if err != nil {
 		st.Err = err.Error()
 		st.ErrKind = errorKind(err)
@@ -130,6 +148,7 @@ func (r *runner) snapshot() []Status {
 		// sees how it went; a failed one stays until it is tried again.
 		if st.Finished && st.Err == "" && time.Since(st.StartedAt) > time.Minute {
 			delete(r.running, k)
+			defer r.notify()
 			continue
 		}
 		out = append(out, *st)
@@ -253,6 +272,8 @@ func (im *Importer) Running() []Status { return im.runner.snapshot() }
 // Busy reports whether anything is downloading, so a page can decide whether it
 // is worth refreshing itself.
 func (im *Importer) Busy() bool { return im.runner.busy() }
+
+func (im *Importer) Changed() <-chan struct{} { return im.runner.watch() }
 
 // RefreshAll checks every imported book for newly published chapters.
 //

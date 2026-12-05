@@ -15,19 +15,6 @@
 <p class="empty">{{t $L "imports.disabled"}}</p>
 {{else}}
 
-<div id="imports-status" data-live>
-{{if $d.Translator.Down}}
-<div class="warnings">
-  <div class="warn-row critical" role="alert"><p>{{t $L (msg "warn.translatorDown" $d.Translator.URL)}}</p></div>
-</div>
-{{else if $d.Translator.Enabled}}
-<p class="hint">{{t $L (msg "imports.translating" (printf "%s @ %s" $d.Translator.Model $d.Translator.Active))}}</p>
-{{end}}
-{{if $d.Pending}}
-<p class="note">{{t $L (msg "imports.waitingTranslator" (join $d.Pending ", "))}}</p>
-{{end}}
-</div>
-
 <section class="card">
   <div class="card-head"><div><h2>{{t $L "imports.add"}}</h2></div></div>
   <div class="card-body">
@@ -127,7 +114,33 @@
 </section>
 {{end}}
 
-<div id="imports-running" data-live>
+<div hx-sse:connect="/imports/stream" hx-target="#imports-live" hx-swap="outerMorph" hidden></div>
+{{template "imports-live" .}}
+
+
+{{end}}
+
+{{template "shell-end" .}}
+{{end}}
+
+{{define "imports-live"}}
+{{$d := .Data}}
+{{$csrf := .CSRF}}
+{{$L := .Lang}}
+<div id="imports-live">
+{{if $d.Busy}}<noscript><meta http-equiv="refresh" content="5"></noscript>{{end}}
+
+{{if $d.Translator.Down}}
+<div class="warnings">
+  <div class="warn-row critical" role="alert"><p>{{t $L (msg "warn.translatorDown" $d.Translator.URL)}}</p></div>
+</div>
+{{else if $d.Translator.Enabled}}
+<p class="hint">{{t $L (msg "imports.translating" (printf "%s @ %s" $d.Translator.Model $d.Translator.Active))}}</p>
+{{end}}
+{{if $d.Pending}}
+<p class="note">{{t $L (msg "imports.waitingTranslator" (join $d.Pending ", "))}}</p>
+{{end}}
+
 {{if $d.Running}}
 <section class="card">
   <div class="card-head"><div><h2>{{t $L "imports.inProgress"}}</h2></div></div>
@@ -164,7 +177,6 @@
   </div>
 </section>
 {{end}}
-</div>
 
 <section class="card">
   <div class="card-head"><div><h2>{{t $L "imports.imported"}}</h2></div></div>
@@ -179,17 +191,17 @@
       <tbody>
         {{range $d.Imported}}
         <tr>
-          <td id="imp-{{.SourceBookID}}-title" data-live>
+          <td>
             {{if .BookID}}<a href="/books/{{.BookID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}
             {{if .LastError}}<div><span class="pill pill-warn">{{.LastError}}</span></div>{{end}}
           </td>
-          <td class="num" id="imp-{{.SourceBookID}}-chapters" data-live>{{.ChaptersDone}} / {{.ChaptersTotal}}
+          <td class="num">{{.ChaptersDone}} / {{.ChaptersTotal}}
             {{with .Translation}}<div class="hint">{{t $L (msg "imports.translated" (printf "%d / %d" .Translated .Total))}}</div>{{end}}
             <div class="hint">{{if .ToChapter}}{{t $L (msg "imports.rangeSpan" (printf "%d–%d" (or .FromChapter 1) .ToChapter))}}{{else if .FromChapter}}{{t $L (msg "imports.rangeFrom" (printf "%d" .FromChapter))}}{{else}}{{t $L "imports.rangeAll"}}{{end}}</div></td>
           <td class="mono">{{.URL}}</td>
-          <td id="imp-{{.SourceBookID}}-updated" data-live>{{ago $L .UpdatedAt}}</td>
-          <td id="imp-{{.SourceBookID}}-checked" data-live>{{if .CheckedAt}}{{ago $L .CheckedAt}}{{else}}—{{end}}</td>
-          <td>
+          <td>{{ago $L .UpdatedAt}}</td>
+          <td>{{if .CheckedAt}}{{ago $L .CheckedAt}}{{else}}—{{end}}</td>
+          <td id="imp-{{.SourceBookID}}-actions" hx-morph-skip>
             {{if .BookID}}
             {{if .ToChapter}}
             <span class="pill">{{t $L "imports.fixedRange"}}</span>
@@ -231,7 +243,6 @@
   {{end}}
 </section>
 
-<div id="imports-history" data-live>
 {{if $d.History}}
 <section class="card">
   <div class="card-head">
@@ -269,17 +280,4 @@
 {{end}}
 
 </div>
-
-<div id="imports-refresh" data-live>
-{{if $d.Busy}}
-{{/* A download runs for as long as the site takes to hand over every chapter,
-     so the page refreshes itself rather than leaving a stale count on screen. */}}
-<noscript><meta http-equiv="refresh" content="5"></noscript>
-<p class="hint" data-refresh="5">{{t $L "imports.autoRefresh"}}</p>
-{{end}}
-</div>
-
-{{end}}
-
-{{template "shell-end" .}}
 {{end}}

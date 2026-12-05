@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -192,34 +193,37 @@ func (s *Server) renderImports(w http.ResponseWriter, r *http.Request,
 		Link: link, From: chapters.FromChapter, To: chapters.ToChapter,
 		Editions: editions, Enabled: s.imports != nil,
 	}
-
 	if s.imports != nil {
 		data.HasToken = s.imports.HasToken()
-		data.Running = s.imports.Running()
-		data.Busy = s.imports.Busy()
-		data.Translator = s.imports.Translator()
-		data.Pending = s.imports.PendingTranslations(r.Context())
-		if imported, err := s.imports.List(r.Context()); err == nil {
-			data.Imported = imported
-			titles := map[string]string{}
-			for _, it := range imported {
-				titles[it.URL+"#"+it.EditionID] = it.Title
-			}
-			for i, st := range data.Running {
-				if st.Title == "" {
-					data.Running[i].Title = titles[st.URL+"#"+st.EditionID]
-				}
-			}
-		}
-		if history, err := s.imports.Events(r.Context(), importHistoryShown); err == nil {
-			data.History = history
-		}
+		s.fillLiveImports(r.Context(), &data)
 	}
 
 	s.render(w, r, "imports.gohtml", page{
 		Title: T(langOf(r), "imports.title"), Nav: "imports",
 		Flash: flash, Error: errMsg, Data: data,
 	})
+}
+
+func (s *Server) fillLiveImports(ctx context.Context, data *importsData) {
+	data.Running = s.imports.Running()
+	data.Busy = s.imports.Busy()
+	data.Translator = s.imports.Translator()
+	data.Pending = s.imports.PendingTranslations(ctx)
+	if imported, err := s.imports.List(ctx); err == nil {
+		data.Imported = imported
+		titles := map[string]string{}
+		for _, it := range imported {
+			titles[it.URL+"#"+it.EditionID] = it.Title
+		}
+		for i, st := range data.Running {
+			if st.Title == "" {
+				data.Running[i].Title = titles[st.URL+"#"+st.EditionID]
+			}
+		}
+	}
+	if history, err := s.imports.Events(ctx, importHistoryShown); err == nil {
+		data.History = history
+	}
 }
 
 // handleImportToken stores the site access token.

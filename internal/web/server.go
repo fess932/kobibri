@@ -170,6 +170,7 @@ func (s *Server) Mount() http.Handler {
 	mux.HandleFunc("POST /imports", s.requireLogin(s.handleImportStart))
 	mux.HandleFunc("POST /imports/{id}/refresh", s.requireLogin(s.handleImportRefresh))
 	mux.HandleFunc("POST /imports/{id}/rebuild", s.requireLogin(s.handleImportRebuild))
+	mux.HandleFunc("GET /imports/stream", s.requireLogin(s.handleImportsStream))
 	mux.HandleFunc("POST /imports/{id}/range", s.requireLogin(s.handleImportRange))
 	mux.HandleFunc("POST /imports/{id}/redownload", s.requireLogin(s.handleImportRedownload))
 	mux.HandleFunc("POST /imports/token", s.requireAdmin(s.handleImportToken))
@@ -204,6 +205,13 @@ type page struct {
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p page) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.templates.ExecuteTemplate(w, name, s.pageFor(r, p)); err != nil {
+		slog.Error("rendering page", "template", name, "err", err)
+	}
+}
+
+func (s *Server) pageFor(r *http.Request, p page) page {
 	if u := userFrom(r.Context()); u != nil {
 		p.User = u
 	}
@@ -221,11 +229,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p p
 		p.Error = T(p.Lang, r.URL.Query().Get("err"))
 	}
 	p.BaseURL = s.publicBase(r)
-
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := s.templates.ExecuteTemplate(w, name, p); err != nil {
-		slog.Error("rendering page", "template", name, "err", err)
-	}
+	return p
 }
 
 // publicBase is the URL a device should be pointed at.

@@ -309,7 +309,6 @@ var catalog = map[string]map[Lang]string{
 	"imports.imported":           {LangEN: "Already here", LangRU: "Уже загружены"},
 	"imports.checkForNew":        {LangEN: "Check for new chapters", LangRU: "Проверить новые главы"},
 	"imports.none":               {LangEN: "Nothing has been imported yet.", LangRU: "Пока ничего не импортировано."},
-	"imports.autoRefresh":        {LangEN: "This page refreshes itself while a download is running.", LangRU: "Пока идёт загрузка, страница обновляется сама."},
 
 	"imports.checked": {LangEN: "Checked", LangRU: "Проверено"},
 	"imports.history": {LangEN: "What has changed", LangRU: "Что менялось"},

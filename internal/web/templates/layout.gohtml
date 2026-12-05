@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} — kobibri</title>
 <link rel="stylesheet" href="{{asset "app.css"}}">
+<script src="{{asset "htmax.min.js"}}" defer></script>
 <script src="{{asset "app.js"}}" defer></script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='2' fill='%232E4B9B'/><rect x='4' y='3.5' width='8' height='9' rx='1' fill='white'/><rect x='4' y='3.5' width='2' height='9' fill='%23B9C6E8'/></svg>">
 </head>
-<body>
+<body hx-boost:inherited="true">
 {{end}}
 
 {{define "language-picker"}}
