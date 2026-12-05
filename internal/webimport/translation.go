@@ -13,6 +13,7 @@ import (
 	"github.com/fess932/novelkit/novel"
 	"github.com/fess932/ntranslate/llm"
 	"github.com/fess932/ntranslate/source"
+	"github.com/fess932/ntranslate/translate"
 
 	"github.com/fess932/kobibri/internal/store"
 )
@@ -122,6 +123,18 @@ func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteI
 	if p.Next == 0 {
 		return nil
 	}
+	im.runner.update(opts.statusKey, func(st *Status) {
+		st.Phase, st.PhaseSince = "model", time.Now()
+		st.Chapter, st.Chapters, st.Translated = p.Next, p.Total, p.Translated
+	})
+	im.stepMu.Lock()
+	im.stepKey = opts.statusKey
+	im.stepMu.Unlock()
+	defer func() {
+		im.stepMu.Lock()
+		im.stepKey = ""
+		im.stepMu.Unlock()
+	}()
 	if err := im.model.Ping(ctx); err != nil {
 		im.translator.set(err)
 		if p.Translated == 0 {
@@ -144,6 +157,7 @@ func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteI
 		return nil
 	}
 	if ci != nil {
+		im.runner.update(opts.statusKey, func(st *Status) { st.Translated = p.Translated + 1 })
 		slog.Info("translated a chapter", "book", remoteID, "chapter", ci.Index, "translated", p.Translated+1, "of", p.Total)
 	}
 	return nil
@@ -296,4 +310,14 @@ func (im *Importer) translateRound(ctx context.Context) bool {
 		im.translator.set(nil)
 	}
 	return false
+}
+
+func (im *Importer) onStep(s translate.Step) {
+	im.stepMu.Lock()
+	k := im.stepKey
+	im.stepMu.Unlock()
+	im.runner.update(k, func(st *Status) {
+		st.Phase, st.PhaseSince = string(s.Stage), time.Now()
+		st.Piece, st.Pieces, st.Attempt = s.Piece, s.Pieces, s.Attempt
+	})
 }

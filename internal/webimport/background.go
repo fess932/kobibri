@@ -23,6 +23,24 @@ type Status struct {
 	StartedAt time.Time
 	Err       string
 	Finished  bool
+
+	Phase      string
+	PhaseSince time.Time
+	Chapter    int
+	Chapters   int
+	Translated int
+	Piece      int
+	Pieces     int
+	Attempt    int
+}
+
+func (s Status) PhaseSeconds() int { return int(time.Since(s.PhaseSince).Seconds()) }
+
+func (s Status) TranslatedPercent() int {
+	if s.Chapters <= 0 {
+		return 0
+	}
+	return s.Translated * 100 / s.Chapters
 }
 
 // Percent is how far along the download is.
@@ -66,6 +84,17 @@ func (r *runner) progress(url, editionID string, e job.Event) {
 	defer r.mu.Unlock()
 	if st := r.running[key(url, editionID)]; st != nil {
 		st.Done, st.Total, st.ETA = e.Progress.Done, e.Progress.Total, e.ETA
+	}
+}
+
+func (r *runner) update(k string, fn func(*Status)) {
+	if k == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if st := r.running[k]; st != nil && !st.Finished {
+		fn(st)
 	}
 }
 
@@ -122,6 +151,7 @@ func (im *Importer) run(ctx context.Context, rawURL string, opts ImportOptions) 
 	}
 
 	opts.onProgress = func(e job.Event) { im.runner.progress(rawURL, opts.EditionID, e) }
+	opts.statusKey = key(rawURL, opts.EditionID)
 
 	res, err := im.Import(ctx, rawURL, opts)
 	im.runner.finish(rawURL, opts.EditionID, res, err)

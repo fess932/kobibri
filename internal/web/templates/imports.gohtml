@@ -136,7 +136,11 @@
         <tr>
           <td class="mono">{{.URL}}</td>
           <td>
-            {{if .Total}}{{.Done}} / {{.Total}} ({{.Percent}}%){{else}}—{{end}}
+            {{if .Phase}}
+            <div>{{t $L (msg "imports.chapterOf" (printf "%d / %d" .Chapter .Chapters))}} · {{t $L (printf "imports.stage.%s" .Phase)}}{{if .Pieces}} · {{t $L (msg "imports.piece" (printf "%d / %d" .Piece .Pieces))}}{{end}}{{if gt .Attempt 1}} · {{t $L (msg "imports.attempt" (printf "%d" .Attempt))}}{{end}} · {{.PhaseSeconds}} s</div>
+            <progress class="import-progress" max="{{.Chapters}}" value="{{.Translated}}"></progress>
+            <div class="hint">{{t $L (msg "imports.translated" (printf "%d / %d (%d%%)" .Translated .Chapters .TranslatedPercent))}}</div>
+            {{else if .Total}}{{.Done}} / {{.Total}} ({{.Percent}}%){{else}}—{{end}}
           </td>
           <td>
             {{if .Err}}<span class="pill pill-bad">{{.Err}}</span>

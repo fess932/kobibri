@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fess932/novelkit/novel"
 	"github.com/fess932/ntranslate/llm"
@@ -56,7 +58,9 @@ func newTranslatingImporter(t *testing.T, src *fakeSource, modelURL string) *Imp
 	t.Helper()
 	im, _ := newImporter(t, src)
 	im.model = llm.NewPool([]string{modelURL}, "test-model")
-	im.translated = source.Wrap(src, filepath.Join(t.TempDir(), "translations"), translate.New(im.model))
+	tr := translate.New(im.model)
+	tr.Progress = im.onStep
+	im.translated = source.Wrap(src, filepath.Join(t.TempDir(), "translations"), tr)
 	im.registry = &novel.Registry{}
 	im.registry.Register(im.translated)
 	return im
@@ -161,4 +165,54 @@ func mustSourceBookID(t *testing.T, im *Importer) int64 {
 		t.Fatalf("imports: %v %v", list, err)
 	}
 	return list[0].SourceBookID
+}
+
+func TestRunningImportShowsTheTranslationStage(t *testing.T) {
+	ctx := context.Background()
+	src := &fakeSource{chapters: 3}
+	release := make(chan struct{})
+	model := fakeModelServer(t)
+	gate := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/models") {
+			<-release
+		}
+		req, _ := http.NewRequest(r.Method, model.URL+r.URL.Path, r.Body)
+		req.Header = r.Header
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		defer resp.Body.Close()
+		w.WriteHeader(resp.StatusCode)
+		_, _ = io.Copy(w, resp.Body)
+	}))
+	t.Cleanup(gate.Close)
+	im := newTranslatingImporter(t, src, gate.URL)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := im.run(ctx, fakeURL, ImportOptions{EditionID: "main"})
+		done <- err
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	var st Status
+	for time.Now().Before(deadline) {
+		if running := im.Running(); len(running) == 1 && running[0].Phase == "translate" {
+			st = running[0]
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if st.Phase != "translate" || st.Chapter != 1 || st.Chapters != 3 || st.Pieces != 1 || st.Attempt != 1 {
+		t.Fatalf("status while translating: %+v", st)
+	}
+	if running := im.Running(); running[0].Translated != 1 {
+		t.Errorf("after the chapter: %+v", running[0])
+	}
 }

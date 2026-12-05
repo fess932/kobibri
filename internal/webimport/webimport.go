@@ -84,6 +84,8 @@ type Importer struct {
 	translated *source.Translated
 	model      *llm.Pool
 	translator translatorState
+	stepMu     sync.Mutex
+	stepKey    string
 	wake       chan struct{}
 	challenged chan struct{}
 	// booksDir is where the assembled EPUBs live. It doubles as the library
@@ -123,7 +125,9 @@ func New(opts Options) (*Importer, error) {
 	im.foreign = freewebnovel.NewSource(browserOption(opts.Browser), freewebnovel.WithNotifier(im.browserNotice))
 	if opts.TranslateURL != "" {
 		im.model = llm.NewPool(llm.SplitURLs(opts.TranslateURL), opts.TranslateModel)
-		im.translated = source.Wrap(im.foreign, filepath.Join(opts.Root, "translations"), translate.New(im.model))
+		tr := translate.New(im.model)
+		tr.Progress = im.onStep
+		im.translated = source.Wrap(im.foreign, filepath.Join(opts.Root, "translations"), tr)
 		im.translated.Model = opts.TranslateModel
 	}
 	im.rebuildRegistry()
@@ -232,6 +236,7 @@ type ImportOptions struct {
 
 	// onProgress reports each chapter as it lands, for the interface to show.
 	onProgress func(job.Event)
+	statusKey  string
 }
 
 // Import downloads a book and files it in the library. Called again with the
@@ -247,6 +252,11 @@ func (im *Importer) Import(ctx context.Context, rawURL string, opts ImportOption
 	if err := im.translateNext(ctx, src, remoteID, opts); err != nil {
 		return Result{}, err
 	}
+	im.runner.update(opts.statusKey, func(st *Status) {
+		if st.Phase != "" {
+			st.Phase, st.PhaseSince, st.Piece, st.Pieces, st.Attempt = "build", time.Now(), 0, 0, 0
+		}
+	})
 
 	sourceID, err := im.webSource(ctx)
 	if err != nil {
