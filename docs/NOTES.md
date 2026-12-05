@@ -411,7 +411,8 @@ person the server belongs to, and UTC would put an evening's reading on the wron
   `static/app.js` only keeps what htmx has no attribute for (scroll, flash in the URL, copy,
   autosubmit, the lookup timer). The imports page listens to SSE at `/imports/stream`: the server
   sends the `imports-live` block when an import changes (and every 5 s for the clocks), htmx
-  morphs it in, and the row actions are `hx-morph-skip` so an open form survives. Assets are
+  morphs it in, and the row actions are `hx-morph-skip` so an open form survives. Never put `<noscript><meta http-equiv="refresh">` in a page: htmx parses
+  swapped HTML with scripting off, the meta becomes live and reloads the page every few seconds. Assets are
   linked through `asset`, which appends a content hash, so they are cached immutable.
 - **`Content-Disposition`** is RFC 5987 percent-encoded UTF-8 (not `mime.QEncoding`, which is
   for mail headers), with a transliterated ASCII fallback. One builder in `httpx`.

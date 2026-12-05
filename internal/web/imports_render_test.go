@@ -86,6 +86,9 @@ func TestTheLiveBlockRendersOnItsOwnAndTravelsAsOneEvent(t *testing.T) {
 	if !strings.HasPrefix(strings.TrimSpace(block), `<div id="imports-live">`) || strings.Contains(block, "<html") {
 		t.Fatalf("the live block is not a bare fragment:\n%s", block)
 	}
+	if strings.Contains(block, "http-equiv") {
+		t.Fatal("a meta refresh in a swapped fragment becomes live and reloads the whole page")
+	}
 	rec := httptest.NewRecorder()
 	if err := writeEvent(rec, []byte("<p>a</p>\r\n<p>b</p>\n")); err != nil {
 		t.Fatal(err)
