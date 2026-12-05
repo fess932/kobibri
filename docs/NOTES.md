@@ -384,8 +384,9 @@ person the server belongs to, and UTC would put an evening's reading on the wron
   fail — retried every minute, a warning on the dashboard and `/imports`, and a new import
   made meanwhile waits in kv `webimport:pending_translations`. Thinking is off: about 4x
   faster on gemma-4-12b for a small loss. The browser for freewebnovel is a separate
-  `chromedp/headless-shell` container (`KOBIBRI_BROWSER=http://chrome:9222`): Chromium in
-  the image took it from 29 MB to 752 MB. A path there still means a local executable.
+  Chromium container, `deploy/chrome` (`KOBIBRI_BROWSER=http://chrome:9222`): Chromium in
+  the image took it from 29 MB to 752 MB. A path there still means a local executable. Not headless-shell: from the
+  server freewebnovel never got past its Cloudflare page with it (2026-12-05).
 - **Covers** for non-Calibre books come out of the file (EPUB3 manifest property → EPUB2
   metadata pointer → an image merely named like one) and are written beside it as
   `cover.<ext>`. For FB2/AZW3/MOBI that happens after conversion, on the EPUB. Never written

@@ -58,15 +58,19 @@ services:
       # KOBIBRI_EPUB_CACHE_BYTES: "4294967296"
       # KOBIBRI_COVER_CACHE_BYTES: "1073741824"
 
-  # Headless Chrome for freewebnovel.com, driven over DevTools. Stopping it only
-  # pauses those imports; kobibri reconnects when it is back.
+  # Chromium for freewebnovel.com, driven over DevTools (built from
+  # deploy/chrome). Stopping it only pauses those imports; kobibri reconnects
+  # when it is back. The profile keeps the site's cookies between restarts.
   chrome:
-    image: docker.io/chromedp/headless-shell:latest
+    image: ghcr.io/fess932/kobibri-chrome:latest
     restart: unless-stopped
     shm_size: 1gb
+    volumes:
+      - chrome-profile:/profile
 
 volumes:
   kobibri-data:
+  chrome-profile:
 
 # Books held in FB2, AZW3 or MOBI need Calibre's ebook-convert, which this image
 # does not ship — it would multiply the image size for something many libraries
