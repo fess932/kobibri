@@ -58,7 +58,7 @@ func (s *Server) PublishAfter(next http.Handler, topics ...string) http.Handler 
 
 func (s *Server) relayBackgroundChanges(ctx context.Context) {
 	if s.scheduler != nil {
-		s.scheduler.OnScanComplete(func() { s.events.publish("library", "sources") })
+		s.scheduler.OnScanFinished(func() { s.events.publish("library", "sources") })
 	}
 	if s.imports == nil {
 		return
@@ -153,6 +153,11 @@ var mutationTopics = map[string][]string{
 
 func (s *Server) publishMutations(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/opds") {
+			next.ServeHTTP(w, r)
+			s.events.publish("devices")
+			return
+		}
 		if r.Method != http.MethodPost {
 			next.ServeHTTP(w, r)
 			return
