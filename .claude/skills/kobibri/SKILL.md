@@ -39,6 +39,13 @@ sentences, the non-obvious why, no preamble.
   fields and map keys, so the anchor stops matching. Edit declarations directly.
 - Adding a route means adding it to `internal/kobo/openapi.json`, or the coverage test fails.
 - A background server started in one shell invocation does not survive into the next.
+- **Two own libraries**, both by the owner: `github.com/fess932/novelkit` (downloading from
+  reader sites) and `github.com/fess932/ntranslate` (translation with a local model, kept apart
+  from novelkit on purpose). At the start of any work here, check their newest tags
+  (`gh api repos/fess932/<lib>/tags`); if one is newer than `go.mod` has, `go get <lib>@<tag>`,
+  `go mod tidy`, `make check`, commit, push — without asking. Prefer a tag to a pseudo-version.
+- Changing either library is done in its own repository, then committed and pushed there too,
+  before kobibri is moved onto the new version.
 
 ## Commands
 
