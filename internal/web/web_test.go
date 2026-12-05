@@ -228,6 +228,13 @@ func TestEveryPageRenders(t *testing.T) {
 			if strings.Contains(body, "\x1f") {
 				t.Error("a phrase reached the page with its argument still attached")
 			}
+			if _, inBody, ok := strings.Cut(body, "<body"); ok {
+				for _, live := range []string{"http-equiv", "<script", "<meta", "<base", "<link", "<style"} {
+					if strings.Contains(inBody, live) {
+						t.Errorf("%s in the body: htmx swaps the body in with scripting off, so it would run", live)
+					}
+				}
+			}
 		})
 	}
 }
