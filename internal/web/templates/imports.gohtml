@@ -231,8 +231,8 @@
 {{if $d.Busy}}
 {{/* A download runs for as long as the site takes to hand over every chapter,
      so the page refreshes itself rather than leaving a stale count on screen. */}}
-<meta http-equiv="refresh" content="5">
-<p class="hint">{{t $L "imports.autoRefresh"}}</p>
+<noscript><meta http-equiv="refresh" content="5"></noscript>
+<p class="hint" data-refresh="5">{{t $L "imports.autoRefresh"}}</p>
 {{end}}
 
 {{end}}

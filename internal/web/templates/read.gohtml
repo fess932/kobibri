@@ -21,7 +21,7 @@
     {{else}}<span class="btn btn-sm is-off">←</span>{{end}}
 
     <form method="get" action="/books/{{$b.ID}}/read">
-      <select name="at" onchange="this.form.submit()" aria-label="{{t $L "read.chapter"}}">
+      <select name="at" data-autosubmit aria-label="{{t $L "read.chapter"}}">
         {{range $i, $c := $d.Chapters}}
         <option value="{{$i}}" {{if eq $i $d.At}}selected{{end}}>{{$c.Title}}</option>
         {{end}}

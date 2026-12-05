@@ -389,6 +389,10 @@ person the server belongs to, and UTC would put an evening's reading on the wron
   **Never concatenate a translated fragment with a Go string** — a phrase that names something
   takes `%s` and is built with `Msg(key, arg)`. A template calling a missing func compiles
   fine and fails at parse time; `TestEveryPageRenders` catches it.
+  `static/app.js` is progressive: links and forms are fetched and `<body>` swapped, so every
+  page still works without it. No inline scripts — swapped-in `<script>` never runs; behaviour
+  is `data-confirm`/`data-copy`/`data-autosubmit`/`data-refresh`, `data-native` opts out. Assets
+  are linked through `asset`, which appends a content hash, so they are cached immutable.
 - **`Content-Disposition`** is RFC 5987 percent-encoded UTF-8 (not `mime.QEncoding`, which is
   for mail headers), with a transliterated ASCII fallback. One builder in `httpx`.
 - **Library order**: newest first by default, by title, or by what was read last

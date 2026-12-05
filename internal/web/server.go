@@ -115,7 +115,7 @@ func (s *Server) Mount() http.Handler {
 		panic(err)
 	}
 	mux.Handle("GET /static/", http.StripPrefix("/static/",
-		cacheForever(http.FileServer(http.FS(static)))))
+		cacheStatic(http.FileServer(http.FS(static)))))
 
 	mux.HandleFunc("POST /language", s.handleLanguage)
 
@@ -189,13 +189,6 @@ func (s *Server) Mount() http.Handler {
 	return mux
 }
 
-func cacheForever(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-		next.ServeHTTP(w, r)
-	})
-}
-
 // page is the data every template receives.
 type page struct {
 	Title   string
@@ -266,8 +259,9 @@ func urlEscape(s string) string { return url.QueryEscape(s) }
 
 func templateFuncs() template.FuncMap {
 	return template.FuncMap{
-		"t":    T,
-		"dict": templateDict,
+		"t":     T,
+		"dict":  templateDict,
+		"asset": assetPath,
 		"langs": func() []struct {
 			Code Lang
 			Name string

@@ -3,6 +3,7 @@
    biased toward that accent rather than left a default grey. */
 
 :root {
+  color-scheme: light;
   --ground:      #f7f7fa;
   --surface:     #ffffff;
   --surface-sunk:#f1f2f6;
@@ -34,6 +35,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --ground:      #101116;
     --surface:     #171a21;
     --surface-sunk:#1d212a;
@@ -59,6 +61,7 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --ground:      #101116;
   --surface:     #171a21;
   --surface-sunk:#1d212a;
@@ -151,7 +154,7 @@ h3 { font-size: 1rem; }
 .spine-foot-link:hover { color: var(--ink); }
 .spine-foot-link[aria-current="page"] { color: var(--accent); font-weight: 600; }
 .langpick select {
-  font-size: 0.85rem; padding: 5px 8px; color: var(--ink-muted);
+  font-size: 0.85rem; padding: 5px 28px 5px 8px; color: var(--ink-muted);
   background: var(--surface); border: 1px solid var(--line);
 }
 .langpick select:hover { color: var(--ink); border-color: var(--line-strong); }
@@ -288,6 +291,56 @@ input[type="search"], input[type="url"], input[type="email"], textarea, select {
 }
 input::placeholder { color: var(--ink-faint); }
 
+input, textarea, select {
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):hover,
+textarea:hover, select:hover { border-color: var(--ink-faint); }
+input:focus, textarea:focus, select:focus { outline: none; }
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus-visible,
+textarea:focus-visible, select:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: var(--radius);
+}
+input:disabled, textarea:disabled, select:disabled { opacity: 0.55; cursor: not-allowed; }
+input[type="number"] { font-variant-numeric: tabular-nums; }
+
+select {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 30px; cursor: pointer;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink-muted) 50%),
+    linear-gradient(135deg, var(--ink-muted) 50%, transparent 50%);
+  background-position: right 14px center, right 9px center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+select option { background: var(--surface); color: var(--ink); }
+
+input[type="checkbox"], input[type="radio"] {
+  accent-color: var(--accent);
+  width: 16px; height: 16px; cursor: pointer;
+}
+
+input[type="file"] {
+  font: inherit; font-size: 0.88rem; color: var(--ink-muted);
+  width: 100%; max-width: 100%;
+  padding: 5px; border: 1px dashed var(--line-strong); border-radius: var(--radius);
+  background: var(--surface-sunk); cursor: pointer;
+}
+input[type="file"]:hover { border-color: var(--accent); }
+input[type="file"]::file-selector-button {
+  font: inherit; font-size: 0.86rem; font-weight: 500;
+  margin-right: 12px; padding: 5px 12px; cursor: pointer;
+  color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line-strong); border-radius: var(--radius);
+  transition: background 120ms ease;
+}
+input[type="file"]::file-selector-button:hover { background: var(--ground); }
+
+button { font: inherit; color: inherit; }
+
 label { display: block; font-size: 0.82rem; color: var(--ink-muted); margin-bottom: 4px; }
 .field { display: flex; flex-direction: column; }
 .form-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
@@ -296,15 +349,29 @@ label { display: block; font-size: 0.82rem; color: var(--ink-muted); margin-bott
 .hint { font-size: 0.82rem; color: var(--ink-faint); margin: 6px 0 0; }
 
 .btn {
-  font: inherit; font-size: 0.9rem; font-weight: 500;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font: inherit; font-size: 0.9rem; font-weight: 500; line-height: 1.4;
   padding: 7px 14px; border-radius: var(--radius); cursor: pointer;
   background: var(--surface); color: var(--ink);
   border: 1px solid var(--line-strong);
   white-space: nowrap; text-decoration: none;
+  transition: background 120ms ease, border-color 120ms ease, filter 120ms ease, transform 80ms ease;
+  -webkit-tap-highlight-color: transparent;
 }
 .btn:hover { background: var(--surface-sunk); }
+.btn:active:not(:disabled):not(.is-off) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn[aria-busy="true"] { cursor: progress; opacity: 1; }
+.btn[aria-busy="true"]::after {
+  content: ""; width: 0.85em; height: 0.85em; flex: none;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.link:hover { text-decoration-thickness: 2px; }
+.link:disabled { opacity: 0.55; cursor: progress; }
 .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.btn-primary:hover { filter: brightness(1.08); }
+.btn-primary:hover { background: var(--accent); filter: brightness(1.08); }
 .btn-quiet { border-color: transparent; background: transparent; color: var(--ink-muted); padding: 5px 8px; }
 .btn-quiet:hover { background: var(--surface-sunk); color: var(--ink); }
 .btn-bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
@@ -313,6 +380,21 @@ label { display: block; font-size: 0.82rem; color: var(--ink-muted); margin-bott
 
 .inline-form { display: inline; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+/* ---- Loading: a thin bar along the top while a page is on its way ---- */
+
+html.is-loading { cursor: progress; }
+html.is-loading::before {
+  content: ""; position: fixed; z-index: 100; top: 0; left: 0; height: 2px; width: 100%;
+  background: linear-gradient(90deg, transparent, var(--accent) 40%, var(--accent) 60%, transparent);
+  background-size: 50% 100%; background-repeat: no-repeat;
+  animation: loading-bar 1s ease-in-out infinite;
+}
+@keyframes loading-bar {
+  from { background-position: -50% 0; }
+  to   { background-position: 150% 0; }
+}
+form[aria-busy="true"] { cursor: progress; }
 
 /* ---- Library grid: real covers, since we already render them ---- */
 
@@ -442,7 +524,7 @@ tr.is-missing td { color: var(--ink-faint); }
   color: var(--ink-muted); font-size: 0.85rem;
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.btn.is-off { opacity: 0.4; cursor: default; }
+.btn.is-off, .btn.is-off:hover { opacity: 0.4; cursor: default; background: var(--surface); }
 .reader-page {
   display: block; width: 100%; height: max(60vh, calc(100vh - 250px));
   border: 0; background: var(--surface);
