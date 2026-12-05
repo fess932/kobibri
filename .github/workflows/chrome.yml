@@ -1,0 +1,35 @@
+name: chrome-image
+
+# The browser kobibri drives for freewebnovel.com, in a container of its own.
+# It changes only with its own files, so it is built only then.
+on:
+  push:
+    branches: [main]
+    paths: ["deploy/chrome/**", ".github/workflows/chrome.yml"]
+  pull_request:
+    paths: ["deploy/chrome/**", ".github/workflows/chrome.yml"]
+  workflow_dispatch:
+
+jobs:
+  chrome-image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: deploy/chrome
+          platforms: linux/amd64
+          push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+          tags: ghcr.io/${{ github.repository }}-chrome:latest
+          cache-from: type=gha,scope=chrome
+          cache-to: type=gha,mode=max,scope=chrome
