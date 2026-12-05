@@ -1,0 +1,297 @@
+package webimport
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/fess932/novelkit/novel"
+	"github.com/fess932/ntranslate/llm"
+	"github.com/fess932/ntranslate/source"
+
+	"github.com/fess932/kobibri/internal/store"
+)
+
+var ErrTranslatorDown = errors.New("the translation model is not reachable")
+
+const (
+	translatorRetry = time.Minute
+	translatorIdle  = 10 * time.Minute
+)
+
+type translatorState struct {
+	mu       sync.Mutex
+	down     bool
+	reason   string
+	since    time.Time
+	progress map[int64]source.Progress
+}
+
+func (s *translatorState) set(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err == nil {
+		if s.down {
+			slog.Info("translation model is reachable again", "after", time.Since(s.since).Round(time.Second))
+		}
+		s.down, s.reason = false, ""
+		return
+	}
+	if !s.down {
+		s.since = time.Now()
+		slog.Warn("translation model is not reachable; retrying every minute", "err", err)
+	}
+	s.down, s.reason = true, err.Error()
+}
+
+func (s *translatorState) record(sourceBookID int64, p source.Progress) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.progress == nil {
+		s.progress = map[int64]source.Progress{}
+	}
+	s.progress[sourceBookID] = p
+}
+
+type TranslatorStatus struct {
+	Enabled bool
+	URL     string
+	Model   string
+	Down    bool
+	Reason  string
+	Since   time.Time
+	Waiting int
+}
+
+func (im *Importer) Translator() TranslatorStatus {
+	if im.translated == nil {
+		return TranslatorStatus{}
+	}
+	s := &im.translator
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	waiting := 0
+	for _, p := range s.progress {
+		if p.Next != 0 {
+			waiting++
+		}
+	}
+	return TranslatorStatus{
+		Enabled: true, URL: im.model.BaseURL, Model: im.model.Model,
+		Down: s.down, Reason: s.reason, Since: s.since, Waiting: waiting,
+	}
+}
+
+func (im *Importer) TranslationProgress(sourceBookID int64) (source.Progress, bool) {
+	s := &im.translator
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.progress[sourceBookID]
+	return p, ok
+}
+
+func (im *Importer) Close() error {
+	if im.foreign == nil {
+		return nil
+	}
+	return im.foreign.Close()
+}
+
+func (im *Importer) poke() {
+	select {
+	case im.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteID string, opts ImportOptions) error {
+	ts, ok := src.(*source.Translated)
+	if !ok {
+		return nil
+	}
+	p, err := ts.Progress(ctx, remoteID, opts.EditionID, opts.FromChapter, opts.ToChapter)
+	if err != nil {
+		return err
+	}
+	if p.Next == 0 {
+		return nil
+	}
+	if err := im.model.Ping(ctx); err != nil {
+		im.translator.set(err)
+		if p.Translated == 0 {
+			return fmt.Errorf("%w (%s): %v", ErrTranslatorDown, im.model.BaseURL, err)
+		}
+		return nil
+	}
+	ci, err := ts.Next(ctx, remoteID, opts.EditionID, opts.FromChapter, opts.ToChapter)
+	switch {
+	case errors.Is(err, llm.ErrUnavailable):
+		im.translator.set(err)
+	case err == nil:
+		im.translator.set(nil)
+	}
+	if err != nil {
+		if p.Translated == 0 {
+			return err
+		}
+		slog.Warn("translating a chapter", "book", remoteID, "err", err)
+		return nil
+	}
+	if ci != nil {
+		slog.Info("translated a chapter", "book", remoteID, "chapter", ci.Index, "translated", p.Translated+1, "of", p.Total)
+	}
+	return nil
+}
+
+func (im *Importer) RunTranslation(ctx context.Context) {
+	if im.translated == nil {
+		return
+	}
+	for {
+		wait := translatorIdle
+		if im.translateRound(ctx) {
+			wait = 0
+		} else if im.Translator().Down {
+			wait = translatorRetry
+		}
+		if wait == 0 {
+			if ctx.Err() != nil {
+				return
+			}
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		case <-im.wake:
+		}
+	}
+}
+
+const pendingKey = "webimport:pending_translations"
+
+type pendingImport struct {
+	URL       string `json:"url"`
+	EditionID string `json:"edition"`
+	From      int    `json:"from"`
+	To        int    `json:"to"`
+}
+
+func (im *Importer) pending(ctx context.Context) []pendingImport {
+	raw, err := store.GetKV(ctx, im.store.Reader(), pendingKey)
+	var out []pendingImport
+	if err == nil && raw != "" {
+		_ = json.Unmarshal([]byte(raw), &out)
+	}
+	return out
+}
+
+func (im *Importer) setPending(ctx context.Context, list []pendingImport) {
+	raw, _ := json.Marshal(list)
+	if err := store.SetKV(ctx, im.store.Writer(), pendingKey, string(raw)); err != nil {
+		slog.Warn("remembering an import waiting for the translator", "err", err)
+	}
+}
+
+func (im *Importer) addPending(ctx context.Context, rawURL string, opts ImportOptions) {
+	list := im.pending(ctx)
+	for _, p := range list {
+		if p.URL == rawURL && p.EditionID == opts.EditionID {
+			return
+		}
+	}
+	im.setPending(ctx, append(list, pendingImport{rawURL, opts.EditionID, opts.FromChapter, opts.ToChapter}))
+}
+
+func (im *Importer) PendingTranslations(ctx context.Context) []string {
+	var out []string
+	for _, p := range im.pending(ctx) {
+		out = append(out, p.URL)
+	}
+	return out
+}
+
+func (im *Importer) startPending(ctx context.Context) bool {
+	list := im.pending(ctx)
+	if len(list) == 0 {
+		return false
+	}
+	var left []pendingImport
+	started := false
+	for _, p := range list {
+		_, err := im.run(ctx, p.URL, ImportOptions{EditionID: p.EditionID, FromChapter: p.From, ToChapter: p.To})
+		switch {
+		case err == nil:
+			started = true
+		case errors.Is(err, ErrTranslatorDown), errors.Is(err, errAlreadyRunning):
+			left = append(left, p)
+		default:
+			slog.Warn("an import waiting for the translator failed", "url", p.URL, "err", err)
+		}
+	}
+	im.setPending(ctx, left)
+	return started
+}
+
+func (im *Importer) translateRound(ctx context.Context) bool {
+	if im.startPending(ctx) {
+		return true
+	}
+	imports, err := im.List(ctx)
+	if err != nil {
+		slog.Error("listing imported books", "err", err)
+		return false
+	}
+	pending := len(im.pending(ctx)) > 0
+	for _, it := range imports {
+		if ctx.Err() != nil {
+			return false
+		}
+		if it.Provider != im.translated.ID() {
+			continue
+		}
+		remoteID, ok := im.translated.ParseRef(it.URL)
+		if !ok {
+			continue
+		}
+		p, err := im.translated.Progress(ctx, remoteID, it.EditionID, it.FromChapter, it.ToChapter)
+		if err != nil {
+			slog.Warn("translation progress", "url", it.URL, "err", err)
+			continue
+		}
+		im.translator.record(it.SourceBookID, p)
+		if p.Next == 0 {
+			continue
+		}
+		pending = true
+		if err := im.model.Ping(ctx); err != nil {
+			im.translator.set(err)
+			return false
+		}
+		res, err := im.run(ctx, it.URL, ImportOptions{
+			EditionID: it.EditionID, FromChapter: it.FromChapter, ToChapter: it.ToChapter,
+		})
+		switch {
+		case errors.Is(err, errAlreadyRunning):
+			continue
+		case err != nil:
+			slog.Warn("translating", "url", it.URL, "err", err)
+			continue
+		}
+		if p2, err := im.translated.Progress(ctx, remoteID, it.EditionID, it.FromChapter, it.ToChapter); err == nil {
+			im.translator.record(it.SourceBookID, p2)
+			if p2.Translated > p.Translated || res.Added > 0 {
+				return true
+			}
+		}
+	}
+	if !pending {
+		im.translator.set(nil)
+	}
+	return false
+}

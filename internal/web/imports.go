@@ -23,6 +23,9 @@ type importsData struct {
 	Enabled bool
 	// HasToken says whether an access token is stored, without revealing it.
 	HasToken bool
+
+	Translator webimport.TranslatorStatus
+	Pending    []string
 }
 
 // importHistoryShown is how much of the history one page carries. Long enough
@@ -166,6 +169,8 @@ func (s *Server) renderImports(w http.ResponseWriter, r *http.Request,
 		data.HasToken = s.imports.HasToken()
 		data.Running = s.imports.Running()
 		data.Busy = s.imports.Busy()
+		data.Translator = s.imports.Translator()
+		data.Pending = s.imports.PendingTranslations(r.Context())
 		if imported, err := s.imports.List(r.Context()); err == nil {
 			data.Imported = imported
 		}

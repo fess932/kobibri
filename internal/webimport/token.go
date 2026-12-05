@@ -78,6 +78,11 @@ func (im *Importer) rebuildRegistry() {
 
 	registry := &novel.Registry{}
 	registry.Register(ranobelib.NewSource(opts...))
+	if im.translated != nil {
+		registry.Register(im.translated)
+	} else if im.foreign != nil {
+		registry.Register(im.foreign)
+	}
 
 	im.mu.Lock()
 	im.registry = registry

@@ -340,10 +340,11 @@ func cmdImport(ctx context.Context, cfg *config.Config, args []string) error {
 	}
 	defer func() { _ = st.Close() }()
 
-	im, err := webimport.New(webimport.Options{Store: st, Root: cfg.ImportsDir()})
+	im, err := webimport.New(importOptions(st, cfg))
 	if err != nil {
 		return err
 	}
+	defer func() { _ = im.Close() }()
 
 	var failed error
 	for _, url := range fs.Args() {
@@ -549,10 +550,11 @@ func cmdServe(ctx context.Context, cfg *config.Config, args []string) error {
 	// something here that can turn them into EPUB.
 	ingest.SetConverter(ebookCache.BestFor)
 
-	importer, err := webimport.New(webimport.Options{Store: st, Root: cfg.ImportsDir()})
+	importer, err := webimport.New(importOptions(st, cfg))
 	if err != nil {
 		return err
 	}
+	defer func() { _ = importer.Close() }()
 	// Books filed before covers were read out of the file at all have none, and
 	// nothing else would ever give them one: a scan does not touch those sources,
 	// and re-importing would download the whole book again.
@@ -611,6 +613,7 @@ func cmdServe(ctx context.Context, cfg *config.Config, args []string) error {
 	go runJanitor(ctx, st, kepubCache, coverCache, ebookCache, cfg)
 	go sweepTextIndex(ctx, indexer)
 	go importer.RunPeriodicRefresh(ctx, cfg.ImportCheckEvery)
+	go importer.RunTranslation(ctx)
 
 	webServer, err := web.New(ctx, web.Options{
 		Store: st, Scanner: scanner, Scheduler: scheduler,
@@ -678,5 +681,13 @@ func cmdServe(ctx context.Context, cfg *config.Config, args []string) error {
 			return err
 		}
 		return nil
+	}
+}
+
+func importOptions(st *store.Store, cfg *config.Config) webimport.Options {
+	return webimport.Options{
+		Store: st, Root: cfg.ImportsDir(),
+		Browser:      cfg.Browser,
+		TranslateURL: cfg.TranslateURL, TranslateModel: cfg.TranslateModel,
 	}
 }

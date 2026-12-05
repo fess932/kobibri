@@ -33,6 +33,10 @@ type Config struct {
 	// published chapters. Zero switches the check off.
 	ImportCheckEvery time.Duration
 
+	TranslateURL   string
+	TranslateModel string
+	Browser        string
+
 	KepubifyBin string // escape hatch: use this binary instead of the embedded library
 	// EbookConvert is Calibre's converter, for books not already in EPUB.
 	// Empty looks for it on PATH.
@@ -59,6 +63,9 @@ func Load() (*Config, error) {
 		TLSKey:           os.Getenv("KOBIBRI_TLS_KEY"),
 		KepubifyBin:      os.Getenv("KOBIBRI_KEPUBIFY_BIN"),
 		ImportCheckEvery: 24 * time.Hour,
+		TranslateURL:     os.Getenv("KOBIBRI_TRANSLATE_URL"),
+		TranslateModel:   envOr("KOBIBRI_TRANSLATE_MODEL", "gemma-4-12b-it"),
+		Browser:          os.Getenv("KOBIBRI_BROWSER"),
 		KepubCacheBytes:  4 << 30,
 		CoverCacheBytes:  1 << 30,
 	}

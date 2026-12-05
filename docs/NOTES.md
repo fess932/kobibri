@@ -373,6 +373,18 @@ person the server belongs to, and UTC would put an evening's reading on the wron
   translation's list and is stored, because every check plans again and a plan with no range
   widens the book back to chapter one. Only a first chapter: runs to the end and is checked.
   A last chapter set: downloaded once, never checked.
+- **Translation** (`fess932/ntranslate`): an English source (freewebnovel.com) is registered
+  wrapped in `source.Translated`, whose chapter list stops where the translation has got to —
+  so a translated chapter is, to novelkit, a newly published one, and the serial machinery
+  above applies unchanged. Each import translates one chapter, then rebuilds (owner,
+  2026-12-05: one chapter at a time; the device fetches when the reader syncs). A translated
+  chapter is written once and never redone on its own: it is the text positions point into.
+  Model on the owner's PC over the LAN (`KOBIBRI_TRANSLATE_URL`); unreachable means wait, not
+  fail — retried every minute, a warning on the dashboard and `/imports`, and a new import
+  made meanwhile waits in kv `webimport:pending_translations`. Thinking is off: about 4x
+  faster on gemma-4-12b for a small loss. Chromium is in the image for freewebnovel; go-rod
+  drops the sandbox only on `/.dockerenv`, podman has `/run/.containerenv`, hence the
+  `kobibri-chromium` wrapper with `--no-sandbox`.
 - **Covers** for non-Calibre books come out of the file (EPUB3 manifest property → EPUB2
   metadata pointer → an image merely named like one) and are written beside it as
   `cover.<ext>`. For FB2/AZW3/MOBI that happens after conversion, on the EPUB. Never written

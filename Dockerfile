@@ -25,6 +25,15 @@ RUN apk add --no-cache ca-certificates tzdata \
  && adduser -D -H -u 10001 kobibri \
  && mkdir -p /data && chown 10001:10001 /data
 
+# freewebnovel.com is read through a real browser. Chromium's sandbox needs user
+# namespaces an unprivileged container does not have, and go-rod only switches
+# it off by itself when it finds /.dockerenv; podman writes /run/.containerenv,
+# so the flag is passed here instead.
+RUN apk add --no-cache chromium \
+ && printf '#!/bin/sh\nexport HOME=/tmp\nexec "$(command -v chromium-browser || command -v chromium)" --no-sandbox --disable-dev-shm-usage "$@"\n' \
+      > /usr/local/bin/kobibri-chromium \
+ && chmod +x /usr/local/bin/kobibri-chromium
+
 COPY --from=build /out/kobibri /usr/local/bin/kobibri
 
 # The database, the converted books and the scaled covers live here — and the
@@ -42,6 +51,7 @@ COPY --from=build /out/kobibri /usr/local/bin/kobibri
 # at info. Override it with KOBIBRI_LOG_LEVEL=info once a deployment is settled.
 ENV KOBIBRI_DATA_DIR=/data \
     KOBIBRI_LISTEN=0.0.0.0:8078 \
+    KOBIBRI_BROWSER=/usr/local/bin/kobibri-chromium \
     KOBIBRI_LOG_LEVEL=debug
 VOLUME /data
 

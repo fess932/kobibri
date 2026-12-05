@@ -262,6 +262,8 @@ func templateFuncs() template.FuncMap {
 		"t":     T,
 		"dict":  templateDict,
 		"asset": assetPath,
+		"msg":   Msg,
+		"join":  strings.Join,
 		"langs": func() []struct {
 			Code Lang
 			Name string

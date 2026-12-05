@@ -22,7 +22,10 @@ import (
 	"github.com/fess932/novelkit/imagex"
 	"github.com/fess932/novelkit/job"
 	"github.com/fess932/novelkit/novel"
-	"github.com/fess932/novelkit/sources/ranobelib"
+	"github.com/fess932/novelkit/sources/freewebnovel"
+	"github.com/fess932/ntranslate/llm"
+	"github.com/fess932/ntranslate/source"
+	"github.com/fess932/ntranslate/translate"
 
 	"github.com/fess932/kobibri/internal/ingest"
 	"github.com/fess932/kobibri/internal/store"
@@ -74,6 +77,12 @@ type Importer struct {
 	jobs      *job.Store
 	runner    *runner
 	onRebuilt func()
+
+	foreign    *freewebnovel.Source
+	translated *source.Translated
+	model      *llm.Client
+	translator translatorState
+	wake       chan struct{}
 	// booksDir is where the assembled EPUBs live. It doubles as the library
 	// path of the web source, so the ordinary file resolution applies.
 	booksDir string
@@ -83,6 +92,10 @@ type Options struct {
 	Store *store.Store
 	// Root holds both the download cache and the assembled books.
 	Root string
+
+	Browser        string
+	TranslateURL   string
+	TranslateModel string
 }
 
 func New(opts Options) (*Importer, error) {
@@ -99,13 +112,18 @@ func New(opts Options) (*Importer, error) {
 		return nil, fmt.Errorf("open download cache: %w", err)
 	}
 
-	registry := &novel.Registry{}
-	registry.Register(ranobelib.NewSource())
-
 	im := &Importer{
-		store: opts.Store, registry: registry, jobs: jobs,
+		store: opts.Store, jobs: jobs,
 		booksDir: booksDir, runner: newRunner(),
+		wake: make(chan struct{}, 1),
 	}
+	im.foreign = freewebnovel.NewSource(freewebnovel.WithBrowser(opts.Browser))
+	if opts.TranslateURL != "" {
+		im.model = llm.NewClient(opts.TranslateURL, opts.TranslateModel)
+		im.translated = source.Wrap(im.foreign, filepath.Join(opts.Root, "translations"), translate.New(im.model))
+		im.translated.Model = opts.TranslateModel
+	}
+	im.rebuildRegistry()
 	// A token stored earlier has to be in place before the first lookup: without
 	// it, a title that needs one answers 404 and looks like a bad link.
 	im.loadToken(context.Background())
@@ -220,6 +238,10 @@ func (im *Importer) Import(ctx context.Context, rawURL string, opts ImportOption
 
 	src, remoteID, err := im.resolve(rawURL)
 	if err != nil {
+		return Result{}, err
+	}
+
+	if err := im.translateNext(ctx, src, remoteID, opts); err != nil {
 		return Result{}, err
 	}
 
@@ -433,6 +455,8 @@ type Imported struct {
 	// CheckedAt is when the site was last asked, which is not when the book last
 	// changed: a serial is checked every few hours and updated every few weeks.
 	CheckedAt string
+
+	Translation *source.Progress
 }
 
 func (im *Importer) List(ctx context.Context) ([]Imported, error) {
@@ -455,6 +479,9 @@ func (im *Importer) List(ctx context.Context) ([]Imported, error) {
 			&i.JobDir, &i.Title, &i.ChaptersTotal, &i.ChaptersDone, &i.LastError,
 			&i.UpdatedAt, &i.CheckedAt, &i.FromChapter, &i.ToChapter); err != nil {
 			return nil, err
+		}
+		if p, ok := im.TranslationProgress(i.SourceBookID); ok {
+			i.Translation = &p
 		}
 		out = append(out, i)
 	}

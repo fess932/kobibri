@@ -15,6 +15,17 @@
 <p class="empty">{{t $L "imports.disabled"}}</p>
 {{else}}
 
+{{if $d.Translator.Down}}
+<div class="warnings">
+  <div class="warn-row critical" role="alert"><p>{{t $L (msg "warn.translatorDown" $d.Translator.URL)}}</p></div>
+</div>
+{{else if $d.Translator.Enabled}}
+<p class="hint">{{t $L (msg "imports.translating" $d.Translator.Model)}}</p>
+{{end}}
+{{if $d.Pending}}
+<p class="note">{{t $L (msg "imports.waitingTranslator" (join $d.Pending ", "))}}</p>
+{{end}}
+
 <section class="card">
   <div class="card-head"><div><h2>{{t $L "imports.add"}}</h2></div></div>
   <div class="card-body">
@@ -158,6 +169,7 @@
             {{if .LastError}}<div><span class="pill pill-warn">{{.LastError}}</span></div>{{end}}
           </td>
           <td class="num">{{.ChaptersDone}} / {{.ChaptersTotal}}
+            {{with .Translation}}<div class="hint">{{t $L (msg "imports.translated" (printf "%d / %d" .Translated .Total))}}</div>{{end}}
             {{if or .FromChapter .ToChapter}}<div class="hint">{{if .FromChapter}}{{.FromChapter}}{{else}}1{{end}}–{{if .ToChapter}}{{.ToChapter}}{{else}}…{{end}}</div>{{end}}</td>
           <td class="mono">{{.URL}}</td>
           <td>{{ago .UpdatedAt}}</td>

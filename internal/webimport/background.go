@@ -146,10 +146,16 @@ func (im *Importer) Start(ctx context.Context, rawURL string, opts ImportOptions
 
 		res, err := im.Import(ctx, rawURL, opts)
 		im.runner.finish(rawURL, opts.EditionID, res, err)
+		if errors.Is(err, ErrTranslatorDown) {
+			im.addPending(ctx, rawURL, opts)
+			slog.Warn("import waits for the translator", "url", rawURL, "err", err)
+			return
+		}
 		if err != nil {
 			slog.Error("import failed", "url", rawURL, "err", err)
 			return
 		}
+		im.poke()
 		slog.Info("imported a book", "url", rawURL, "title", res.Title, "chapters", res.Chapters)
 	}()
 	return true

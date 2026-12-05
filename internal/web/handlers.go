@@ -150,6 +150,11 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	if len(sources) == 0 {
 		warn("warn", "warn.noSources", "/sources", "")
 	}
+	if s.imports != nil {
+		if ts := s.imports.Translator(); ts.Down {
+			warn("critical", "warn.translatorDown", "/imports", ts.URL)
+		}
+	}
 	if stats.KepubFailed > 0 {
 		warn("warn", "warn.unconverted", "/library?only=unconverted",
 			strconv.Itoa(stats.KepubFailed))
