@@ -29,7 +29,7 @@ func TestImportsPageShowsTranslationAsItGoes(t *testing.T) {
 			BookID: "b1", Title: "Флоридский мужик", URL: "https://freewebnovel.com/novel/x",
 			ChaptersDone: 1, ChaptersTotal: 1, FromChapter: 50,
 			Translation: &source.Progress{Translated: 1, Total: 220, Next: 2},
-			UpdatedAt: store.FormatTime(time.Now().Add(-5 * time.Minute)),
+			UpdatedAt:   store.FormatTime(time.Now().Add(-5 * time.Minute)),
 		}},
 	}
 	var b strings.Builder
