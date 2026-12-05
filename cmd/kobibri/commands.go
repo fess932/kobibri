@@ -628,7 +628,7 @@ func cmdServe(ctx context.Context, cfg *config.Config, args []string) error {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("/kobo/", koboHandler.Mount())
+	mux.Handle("/kobo/", webServer.PublishAfter(koboHandler.Mount(), "devices", "library"))
 	mux.Handle("/", webServer.Mount())
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := st.Reader().PingContext(r.Context()); err != nil {

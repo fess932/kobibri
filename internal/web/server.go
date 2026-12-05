@@ -57,6 +57,7 @@ type Server struct {
 	// not parse is a broken build; finding that out when someone opens the page
 	// is finding out too late.
 	apiDoc *kobo.APIDoc
+	events *hub
 }
 
 type Options struct {
@@ -86,8 +87,8 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		imports: opts.Imports, ebook: opts.Ebook, uploads: opts.Uploads,
 		index:    opts.Index,
 		cacheDir: opts.CacheDir, background: ctx,
-		basicAuth: newBasicAuthCache(60 * time.Second),
-		baseURL:   strings.TrimSuffix(opts.BaseURL, "/"), listenAddr: opts.ListenAddr,
+		basicAuth: newBasicAuthCache(60 * time.Second), events: newHub(),
+		baseURL: strings.TrimSuffix(opts.BaseURL, "/"), listenAddr: opts.ListenAddr,
 	}
 
 	tmpl, err := template.New("").Funcs(templateFuncs()).ParseFS(assets, "templates/*.gohtml")
@@ -103,6 +104,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	if err := s.bootstrapAdmin(ctx, opts.AdminPassword); err != nil {
 		return nil, err
 	}
+	s.relayBackgroundChanges(ctx)
 	return s, nil
 }
 
@@ -170,7 +172,7 @@ func (s *Server) Mount() http.Handler {
 	mux.HandleFunc("POST /imports", s.requireLogin(s.handleImportStart))
 	mux.HandleFunc("POST /imports/{id}/refresh", s.requireLogin(s.handleImportRefresh))
 	mux.HandleFunc("POST /imports/{id}/rebuild", s.requireLogin(s.handleImportRebuild))
-	mux.HandleFunc("GET /imports/stream", s.requireLogin(s.handleImportsStream))
+	mux.HandleFunc("GET /events", s.requireLogin(s.handleEvents))
 	mux.HandleFunc("POST /imports/{id}/range", s.requireLogin(s.handleImportRange))
 	mux.HandleFunc("POST /imports/{id}/redownload", s.requireLogin(s.handleImportRedownload))
 	mux.HandleFunc("POST /imports/token", s.requireAdmin(s.handleImportToken))
@@ -188,7 +190,7 @@ func (s *Server) Mount() http.Handler {
 	mux.HandleFunc("POST /users/{id}/password", s.requireAdmin(s.handleSetPassword))
 	mux.HandleFunc("POST /users/{id}/delete", s.requireAdmin(s.handleDeleteUser))
 
-	return mux
+	return s.publishMutations(mux)
 }
 
 // page is the data every template receives.
@@ -202,6 +204,9 @@ type page struct {
 	BaseURL string
 	Lang    Lang
 	Data    any
+
+	LiveURL     string
+	LiveTrigger string
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p page) {
@@ -229,6 +234,16 @@ func (s *Server) pageFor(r *http.Request, p page) page {
 		p.Error = T(p.Lang, r.URL.Query().Get("err"))
 	}
 	p.BaseURL = s.publicBase(r)
+	if topics := liveTopics[p.Nav]; topics != "" && r.Method == http.MethodGet {
+		q := r.URL.Query()
+		q.Del("ok")
+		q.Del("err")
+		p.LiveURL = r.URL.Path
+		if enc := q.Encode(); enc != "" {
+			p.LiveURL += "?" + enc
+		}
+		p.LiveTrigger = liveTrigger(topics)
+	}
 	return p
 }
 
@@ -275,12 +290,14 @@ func templateFuncs() template.FuncMap {
 		} {
 			return Languages
 		},
-		"authors": formatAuthors,
-		"ago":     humanAgo,
-		"dur":     humanDuration,
-		"bytes":   humanBytes,
-		"num":     humanNumber,
-		"shortID": func(s string) string { return firstN(s, 8) },
+		"authors":     formatAuthors,
+		"ago":         agoTime,
+		"since":       sinceTime,
+		"timePhrases": timePhrases,
+		"dur":         humanDuration,
+		"bytes":       humanBytes,
+		"num":         humanNumber,
+		"shortID":     func(s string) string { return firstN(s, 8) },
 		"pct": func(a, b int) int {
 			if b == 0 {
 				return 0
@@ -360,6 +377,33 @@ func humanAgo(lang Lang, ts string) string {
 	default:
 		return localDate(lang, t)
 	}
+}
+
+func agoTime(lang Lang, ts string) template.HTML {
+	t := store.ParseTime(ts)
+	text := template.HTMLEscapeString(humanAgo(lang, ts))
+	if ts == "" || t.IsZero() {
+		return template.HTML(text)
+	}
+	return template.HTML(`<time datetime="` + t.UTC().Format(time.RFC3339) + `" data-ago>` + text + `</time>`)
+}
+
+func sinceTime(lang Lang, t time.Time) template.HTML {
+	text := template.HTMLEscapeString(humanDuration(lang, time.Since(t)))
+	if t.IsZero() {
+		return template.HTML(text)
+	}
+	return template.HTML(`<time datetime="` + t.UTC().Format(time.RFC3339) + `" data-since>` + text + `</time>`)
+}
+
+func timePhrases(lang Lang) string {
+	phrase := func(key string) string { return T(lang, Msg(key, "{n}")) }
+	b, _ := json.Marshal(map[string]string{
+		"justNow": T(lang, "time.justNow"),
+		"minAgo":  phrase("time.minAgo"), "hAgo": phrase("time.hAgo"), "dAgo": phrase("time.dAgo"),
+		"sec": phrase("time.sec"), "min": phrase("time.min"), "h": phrase("time.h"),
+	})
+	return string(b)
 }
 
 func humanDuration(lang Lang, d time.Duration) string {

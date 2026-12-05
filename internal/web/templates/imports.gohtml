@@ -114,7 +114,6 @@
 </section>
 {{end}}
 
-<div hx-sse:connect="/imports/stream" hx-target="#imports-live" hx-swap="outerMorph" hidden></div>
 {{template "imports-live" .}}
 
 
@@ -127,7 +126,7 @@
 {{$d := .Data}}
 {{$csrf := .CSRF}}
 {{$L := .Lang}}
-<div id="imports-live">
+<div id="imports-live" hx-get="/imports" hx-trigger="imports from:body" hx-select="#imports-live" hx-swap="outerMorph">
 
 {{if $d.Translator.Down}}
 <div class="warnings">
@@ -155,7 +154,7 @@
           </td>
           <td>
             {{if .Phase}}
-            <div><strong>{{t $L (msg "imports.chapterOf" (printf "%d / %d" .Chapter .Chapters))}}</strong> · {{t $L (printf "imports.stage.%s" .Phase)}}{{if .Pieces}} · {{t $L (msg "imports.piece" (printf "%d / %d" .Piece .Pieces))}}{{end}}{{if gt .Attempt 1}} · {{t $L (msg "imports.attempt" (printf "%d" .Attempt))}}{{end}} · {{dur $L .PhaseFor}}</div>
+            <div><strong>{{t $L (msg "imports.chapterOf" (printf "%d / %d" .Chapter .Chapters))}}</strong> · {{t $L (printf "imports.stage.%s" .Phase)}}{{if .Pieces}} · {{t $L (msg "imports.piece" (printf "%d / %d" .Piece .Pieces))}}{{end}}{{if gt .Attempt 1}} · {{t $L (msg "imports.attempt" (printf "%d" .Attempt))}}{{end}} · {{since $L .PhaseSince}}</div>
             <progress class="import-progress" max="{{.Chapters}}" value="{{.Translated}}"></progress>
             <div class="hint">{{t $L (msg "imports.translated" (printf "%d / %d (%d%%)" .Translated .Chapters .TranslatedPercent))}}{{if .PerChapter}} · {{t $L (msg "imports.perChapter" (dur $L .PerChapter))}} · {{t $L (msg "imports.remaining" (dur $L .Remaining))}}{{end}}</div>
             {{else if .Total}}

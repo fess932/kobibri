@@ -409,10 +409,18 @@ person the server belongs to, and UTC would put an evening's reading on the wron
   works without it; `hx-boost="false"` opts out (sign-in, file downloads). htmx 4 inheritance is
   explicit: an attribute meant for children needs `:inherited`. Confirmations are `hx-confirm`;
   `static/app.js` only keeps what htmx has no attribute for (scroll, flash in the URL, copy,
-  autosubmit, the lookup timer). The imports page listens to SSE at `/imports/stream`: the server
-  sends the `imports-live` block when an import changes (and every 5 s for the clocks), htmx
-  morphs it in, and the row actions are `hx-morph-skip` so an open form survives. Never put `<noscript><meta http-equiv="refresh">` in a page: htmx parses
-  swapped HTML with scripting off, the meta becomes live and reloads the page every few seconds. Assets are
+  autosubmit, the lookup timer). Interactivity is events, not timers. One SSE stream, `/events`, held by every
+  page (`#events`, `hx-preserve` so a boosted navigation keeps it), carries topic names:
+  `imports`, `library`, `sources`, `devices`, `users`, `uploads`. Any POST that succeeds announces
+  its section (`publishMutations`); a scan, a Kobo request and every importer change
+  (`Importer.Changed`) announce theirs. A live area refetches itself on its topic
+  (`hx-trigger="<topic> from:body"`) and is morphed in: the page body for most pages, the
+  `imports-live` block on the imports page, whose row actions are `hx-morph-skip` so an open form
+  survives. Clocks ("5 min ago", "47 s") are `<time data-ago|data-since>` ticked in the browser
+  from the phrases in `<meta name="kobibri-time">`; nothing is fetched to move a clock. The
+  translation loop sleeps until poked; only an unreachable model or site is retried on a timer.
+  Never put `<noscript><meta http-equiv="refresh">` in a page: htmx parses swapped HTML with
+  scripting off, the meta becomes live and reloads the page every few seconds. Assets are
   linked through `asset`, which appends a content hash, so they are cached immutable.
 - **`Content-Disposition`** is RFC 5987 percent-encoded UTF-8 (not `mime.QEncoding`, which is
   for mail headers), with a transliterated ASCII fallback. One builder in `httpx`.

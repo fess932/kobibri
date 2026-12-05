@@ -45,6 +45,7 @@ func (e Event) Added() int { return e.After - e.Before }
 const eventHistory = 200
 
 func (im *Importer) addEvent(ctx context.Context, sourceBookID int64, e Event) {
+	defer im.changes.notify()
 	w := im.store.Writer()
 	if _, err := w.ExecContext(ctx, `
 		INSERT INTO web_import_events (source_book_id, at, kind, chapters_before,

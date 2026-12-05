@@ -86,6 +86,7 @@ type Importer struct {
 	translator translatorState
 	stepMu     sync.Mutex
 	stepKey    string
+	changes    changes
 	wake       chan struct{}
 	challenged chan struct{}
 	// booksDir is where the assembled EPUBs live. It doubles as the library
@@ -122,6 +123,8 @@ func New(opts Options) (*Importer, error) {
 		booksDir: booksDir, runner: newRunner(),
 		wake: make(chan struct{}, 1), challenged: make(chan struct{}, 1),
 	}
+	im.runner.changes = &im.changes
+	im.translator.changes = &im.changes
 	im.foreign = freewebnovel.NewSource(browserOption(opts.Browser), freewebnovel.WithNotifier(im.browserNotice))
 	if opts.TranslateURL != "" {
 		im.model = llm.NewPool(llm.SplitURLs(opts.TranslateURL), opts.TranslateModel)
@@ -567,6 +570,7 @@ func (im *Importer) webSource(ctx context.Context) (int64, error) {
 // a canonical book.
 func (im *Importer) record(ctx context.Context, sourceID int64, provider, remoteID, rawURL string,
 	opts ImportOptions, j *job.Job, epubPath string, state job.State, buildSig string) (string, int64, error) {
+	defer im.changes.notify()
 
 	fi, err := os.Stat(epubPath)
 	if err != nil {
@@ -704,6 +708,7 @@ func dirExists(path string) bool {
 }
 
 func (im *Importer) recordError(ctx context.Context, existing *importRow, cause error) {
+	defer im.changes.notify()
 	if existing == nil {
 		return
 	}
@@ -718,6 +723,7 @@ func (im *Importer) recordError(ctx context.Context, existing *importRow, cause 
 // see. It is the whole point of the signature: the site was asked, the answer
 // was "nothing new", and the library stays where it was.
 func (im *Importer) recordCheck(ctx context.Context, sourceBookID int64) {
+	defer im.changes.notify()
 	if _, err := im.store.Writer().ExecContext(ctx,
 		`update web_imports set checked_at = ?, last_error = '' where source_book_id = ?`,
 		store.Now(), sourceBookID); err != nil {

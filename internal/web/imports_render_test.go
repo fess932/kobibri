@@ -2,7 +2,6 @@ package web
 
 import (
 	"html/template"
-	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -56,9 +55,9 @@ func TestImportsPageShowsTranslationAsItGoes(t *testing.T) {
 		}
 		seen[m[1]] = true
 	}
-	for _, want := range []string{`hx-sse:connect="/imports/stream"`, `hx-target="#imports-live"`, `hx-swap="outerMorph"`} {
+	for _, want := range []string{`hx-get="/imports"`, `hx-trigger="imports from:body"`, `hx-select="#imports-live"`, `hx-swap="outerMorph"`, `data-since`, `data-ago`} {
 		if !strings.Contains(html, want) {
-			t.Errorf("the page does not follow the stream: lacks %s", want)
+			t.Errorf("the imports block does not follow its events: lacks %s", want)
 		}
 	}
 	if !seen["imports-live"] || !strings.Contains(html, `id="imp-0-actions" hx-morph-skip`) {
@@ -75,7 +74,7 @@ func mustTemplates(t *testing.T) *template.Template {
 	return tmpl
 }
 
-func TestTheLiveBlockRendersOnItsOwnAndTravelsAsOneEvent(t *testing.T) {
+func TestTheLiveBlockIsABareFragment(t *testing.T) {
 	tmpl := mustTemplates(t)
 	var b strings.Builder
 	data := importsData{Enabled: true, Busy: true, Running: []webimport.Status{{URL: "https://example.test/x", Title: "Книга"}}}
@@ -83,17 +82,10 @@ func TestTheLiveBlockRendersOnItsOwnAndTravelsAsOneEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 	block := b.String()
-	if !strings.HasPrefix(strings.TrimSpace(block), `<div id="imports-live">`) || strings.Contains(block, "<html") {
+	if !strings.HasPrefix(strings.TrimSpace(block), `<div id="imports-live" `) || strings.Contains(block, "<html") {
 		t.Fatalf("the live block is not a bare fragment:\n%s", block)
 	}
 	if strings.Contains(block, "http-equiv") {
 		t.Fatal("a meta refresh in a swapped fragment becomes live and reloads the whole page")
-	}
-	rec := httptest.NewRecorder()
-	if err := writeEvent(rec, []byte("<p>a</p>\r\n<p>b</p>\n")); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := rec.Body.String(), "data: <p>a</p>\ndata: <p>b</p>\n\n"; got != want {
-		t.Fatalf("event %q, want %q", got, want)
 	}
 }

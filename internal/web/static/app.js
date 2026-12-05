@@ -87,5 +87,41 @@
     });
   });
 
+  function timePhrases() {
+    var meta = document.querySelector('meta[name="kobibri-time"]');
+    try { return meta ? JSON.parse(meta.content) : null; } catch (_) { return null; }
+  }
+
+  function say(phrase, n) { return phrase.replace("{n}", String(n)); }
+
+  function agoText(p, s) {
+    if (s < 60) return p.justNow;
+    if (s < 3600) return say(p.minAgo, Math.floor(s / 60));
+    if (s < 86400) return say(p.hAgo, Math.floor(s / 3600));
+    if (s < 30 * 86400) return say(p.dAgo, Math.floor(s / 86400));
+    return null;
+  }
+
+  function durationText(p, s) {
+    if (s < 60) return say(p.sec, Math.floor(s));
+    if (s < 3600) return say(p.min, Math.round(s / 60));
+    var h = Math.floor(s / 3600);
+    return say(p.h, h) + " " + say(p.min, Math.floor(s / 60) - h * 60);
+  }
+
+  function tickClocks() {
+    var p = timePhrases();
+    if (!p) return;
+    var now = Date.now();
+    document.querySelectorAll("time[data-ago], time[data-since]").forEach(function (el) {
+      var at = Date.parse(el.dateTime);
+      if (isNaN(at)) return;
+      var s = Math.max(0, (now - at) / 1000);
+      var text = el.hasAttribute("data-ago") ? agoText(p, s) : durationText(p, s);
+      if (text && el.textContent !== text) el.textContent = text;
+    });
+  }
+
+  setInterval(tickClocks, 1000);
   dropFlashFromURL();
 })();

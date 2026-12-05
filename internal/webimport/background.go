@@ -62,23 +62,12 @@ func (s Status) Percent() int {
 type runner struct {
 	mu      sync.Mutex
 	running map[string]*Status
-	changed chan struct{}
+	changes *changes
 }
 
-func newRunner() *runner {
-	return &runner{running: map[string]*Status{}, changed: make(chan struct{})}
-}
+func newRunner() *runner { return &runner{running: map[string]*Status{}} }
 
-func (r *runner) notify() {
-	close(r.changed)
-	r.changed = make(chan struct{})
-}
-
-func (r *runner) watch() <-chan struct{} {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.changed
-}
+func (r *runner) notify() { r.changes.notify() }
 
 func key(url, editionID string) string { return url + "#" + editionID }
 
@@ -178,6 +167,9 @@ func (im *Importer) run(ctx context.Context, rawURL string, opts ImportOptions) 
 
 	res, err := im.Import(ctx, rawURL, opts)
 	im.runner.finish(rawURL, opts.EditionID, res, err)
+	if err == nil {
+		im.poke()
+	}
 	return res, err
 }
 
@@ -272,8 +264,6 @@ func (im *Importer) Running() []Status { return im.runner.snapshot() }
 // Busy reports whether anything is downloading, so a page can decide whether it
 // is worth refreshing itself.
 func (im *Importer) Busy() bool { return im.runner.busy() }
-
-func (im *Importer) Changed() <-chan struct{} { return im.runner.watch() }
 
 // RefreshAll checks every imported book for newly published chapters.
 //

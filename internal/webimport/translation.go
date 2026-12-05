@@ -22,7 +22,6 @@ var ErrTranslatorDown = errors.New("the translation model is not reachable")
 
 const (
 	translatorRetry = time.Minute
-	translatorIdle  = 10 * time.Minute
 )
 
 type translatorState struct {
@@ -32,6 +31,7 @@ type translatorState struct {
 	reason     string
 	since      time.Time
 	progress   map[int64]source.Progress
+	changes    *changes
 }
 
 func (s *translatorState) set(err error) {
@@ -41,12 +41,18 @@ func (s *translatorState) set(err error) {
 		if s.down {
 			slog.Info("translation model is reachable again", "after", time.Since(s.since).Round(time.Second))
 		}
+		if s.down {
+			s.changes.notify()
+		}
 		s.down, s.reason = false, ""
 		return
 	}
 	if !s.down {
 		s.since = time.Now()
 		slog.Warn("translation model is not reachable; retrying every minute", "err", err)
+	}
+	if !s.down || s.reason != err.Error() {
+		s.changes.notify()
 	}
 	s.down, s.reason = true, err.Error()
 }
@@ -56,6 +62,9 @@ func (s *translatorState) record(sourceBookID int64, p source.Progress) {
 	defer s.mu.Unlock()
 	if s.progress == nil {
 		s.progress = map[int64]source.Progress{}
+	}
+	if s.progress[sourceBookID] != p {
+		s.changes.notify()
 	}
 	s.progress[sourceBookID] = p
 }
@@ -175,24 +184,21 @@ func (im *Importer) RunTranslation(ctx context.Context) {
 		return
 	}
 	for {
-		wait := translatorIdle
 		progressed, stuck := im.translateRound(ctx)
-		switch {
-		case progressed:
-			wait = 0
-		case stuck || im.Translator().Down:
-			wait = translatorRetry
-		}
-		if wait == 0 {
+		if progressed {
 			if ctx.Err() != nil {
 				return
 			}
 			continue
 		}
+		var retry <-chan time.Time
+		if stuck || im.Translator().Down {
+			retry = time.After(translatorRetry)
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(wait):
+		case <-retry:
 		case <-im.wake:
 		}
 	}
@@ -217,6 +223,7 @@ func (im *Importer) pending(ctx context.Context) []pendingImport {
 }
 
 func (im *Importer) setPending(ctx context.Context, list []pendingImport) {
+	defer im.changes.notify()
 	raw, _ := json.Marshal(list)
 	if err := store.SetKV(ctx, im.store.Writer(), pendingKey, string(raw)); err != nil {
 		slog.Warn("remembering an import waiting for the translator", "err", err)
