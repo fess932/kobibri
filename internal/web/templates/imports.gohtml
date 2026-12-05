@@ -130,20 +130,27 @@
   <div class="card-head"><div><h2>{{t $L "imports.inProgress"}}</h2></div></div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>{{t $L "imports.link"}}</th><th>{{t $L "imports.progress"}}</th><th></th></tr></thead>
+      <thead><tr><th>{{t $L "th.book"}}</th><th>{{t $L "imports.progress"}}</th><th></th></tr></thead>
       <tbody>
         {{range $d.Running}}
         <tr>
-          <td class="mono">{{.URL}}</td>
           <td>
-            {{if .Phase}}
-            <div>{{t $L (msg "imports.chapterOf" (printf "%d / %d" .Chapter .Chapters))}} · {{t $L (printf "imports.stage.%s" .Phase)}}{{if .Pieces}} · {{t $L (msg "imports.piece" (printf "%d / %d" .Piece .Pieces))}}{{end}}{{if gt .Attempt 1}} · {{t $L (msg "imports.attempt" (printf "%d" .Attempt))}}{{end}} · {{.PhaseSeconds}} s</div>
-            <progress class="import-progress" max="{{.Chapters}}" value="{{.Translated}}"></progress>
-            <div class="hint">{{t $L (msg "imports.translated" (printf "%d / %d (%d%%)" .Translated .Chapters .TranslatedPercent))}}</div>
-            {{else if .Total}}{{.Done}} / {{.Total}} ({{.Percent}}%){{else}}—{{end}}
+            {{if .Title}}<div><strong>{{.Title}}</strong></div>{{end}}
+            <div class="mono hint">{{.URL}}</div>
           </td>
           <td>
-            {{if .Err}}<span class="pill pill-bad">{{.Err}}</span>
+            {{if .Phase}}
+            <div><strong>{{t $L (msg "imports.chapterOf" (printf "%d / %d" .Chapter .Chapters))}}</strong> · {{t $L (printf "imports.stage.%s" .Phase)}}{{if .Pieces}} · {{t $L (msg "imports.piece" (printf "%d / %d" .Piece .Pieces))}}{{end}}{{if gt .Attempt 1}} · {{t $L (msg "imports.attempt" (printf "%d" .Attempt))}}{{end}} · {{dur $L .PhaseFor}}</div>
+            <progress class="import-progress" max="{{.Chapters}}" value="{{.Translated}}"></progress>
+            <div class="hint">{{t $L (msg "imports.translated" (printf "%d / %d (%d%%)" .Translated .Chapters .TranslatedPercent))}}{{if .PerChapter}} · {{t $L (msg "imports.perChapter" (dur $L .PerChapter))}} · {{t $L (msg "imports.remaining" (dur $L .Remaining))}}{{end}}</div>
+            {{else if .Total}}
+            <progress class="import-progress" max="{{.Total}}" value="{{.Done}}"></progress>
+            <div class="hint">{{.Done}} / {{.Total}} ({{.Percent}}%){{if .ETA}} · {{t $L (msg "imports.remaining" (dur $L .ETA))}}{{end}}</div>
+            {{else}}<span class="hint">{{t $L "imports.starting"}}</span>{{end}}
+          </td>
+          <td>
+            {{if .ErrKind}}<span class="pill pill-bad">{{t $L (printf "imports.err.%s" .ErrKind)}}</span>
+            {{else if .Err}}<span class="pill pill-bad">{{.Err}}</span>
             {{else if .Finished}}<span class="pill pill-ok">{{t $L "pill.done"}}</span>
             {{else}}<span class="pill pill-accent">{{t $L "imports.downloading"}}</span>{{end}}
           </td>
@@ -174,10 +181,10 @@
           </td>
           <td class="num">{{.ChaptersDone}} / {{.ChaptersTotal}}
             {{with .Translation}}<div class="hint">{{t $L (msg "imports.translated" (printf "%d / %d" .Translated .Total))}}</div>{{end}}
-            {{if or .FromChapter .ToChapter}}<div class="hint">{{if .FromChapter}}{{.FromChapter}}{{else}}1{{end}}–{{if .ToChapter}}{{.ToChapter}}{{else}}…{{end}}</div>{{end}}</td>
+            <div class="hint">{{if .ToChapter}}{{t $L (msg "imports.rangeSpan" (printf "%d–%d" (or .FromChapter 1) .ToChapter))}}{{else if .FromChapter}}{{t $L (msg "imports.rangeFrom" (printf "%d" .FromChapter))}}{{else}}{{t $L "imports.rangeAll"}}{{end}}</div></td>
           <td class="mono">{{.URL}}</td>
-          <td>{{ago .UpdatedAt}}</td>
-          <td>{{if .CheckedAt}}{{ago .CheckedAt}}{{else}}—{{end}}</td>
+          <td>{{ago $L .UpdatedAt}}</td>
+          <td>{{if .CheckedAt}}{{ago $L .CheckedAt}}{{else}}—{{end}}</td>
           <td>
             {{if .BookID}}
             {{if .ToChapter}}
@@ -188,6 +195,18 @@
               <button class="btn btn-sm" type="submit">{{t $L "imports.checkForNew"}}</button>
             </form>
             {{end}}
+            <details class="row-edit">
+              <summary class="btn btn-sm">{{t $L "imports.changeRange"}}</summary>
+              <form class="row-edit-form" method="post" action="/imports/{{.BookID}}/range">
+                <input type="hidden" name="csrf" value="{{$csrf}}">
+                <label>{{t $L "imports.fromChapter"}}
+                  <input name="from" type="number" min="1" inputmode="numeric" value="{{if .FromChapter}}{{.FromChapter}}{{end}}" placeholder="1"></label>
+                <label>{{t $L "imports.toChapter"}}
+                  <input name="to" type="number" min="1" inputmode="numeric" value="{{if .ToChapter}}{{.ToChapter}}{{end}}" placeholder="{{t $L "imports.toLast"}}"></label>
+                <button class="btn btn-sm btn-primary" type="submit">{{t $L "imports.save"}}</button>
+                <p class="hint">{{t $L "imports.changeRangeHint"}}</p>
+              </form>
+            </details>
             <form class="inline-form" method="post" action="/imports/{{.BookID}}/rebuild">
               <input type="hidden" name="csrf" value="{{$csrf}}">
               <button class="btn btn-sm" type="submit" title="{{t $L "imports.rebuildHint"}}">{{t $L "imports.rebuild"}}</button>
@@ -222,7 +241,7 @@
       <tbody>
         {{range $d.History}}
         <tr>
-          <td>{{ago .At}}</td>
+          <td>{{ago $L .At}}</td>
           <td>{{if .BookID}}<a href="/books/{{.BookID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
           <td>
             {{if eq .Kind "chapters"}}

@@ -729,3 +729,25 @@ tr.is-missing td { color: var(--ink-faint); }
   margin: 6px 0 2px;
   accent-color: var(--accent);
 }
+
+.row-edit { display: inline-block; position: relative; }
+.row-edit > summary { list-style: none; }
+.row-edit > summary::-webkit-details-marker { display: none; }
+.row-edit[open] > summary { background: var(--accent-soft); }
+.row-edit-form {
+  position: absolute;
+  right: 0;
+  z-index: 5;
+  margin-top: 6px;
+  width: 300px;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+.row-edit-form label { display: grid; gap: 4px; font-size: 0.85em; }
+.row-edit-form button, .row-edit-form .hint { grid-column: 1 / -1; margin: 0; }

@@ -24,8 +24,11 @@ type Status struct {
 	Err       string
 	Finished  bool
 
+	ErrKind string
+
 	Phase      string
 	PhaseSince time.Time
+	PerChapter time.Duration
 	Chapter    int
 	Chapters   int
 	Translated int
@@ -34,7 +37,7 @@ type Status struct {
 	Attempt    int
 }
 
-func (s Status) PhaseSeconds() int { return int(time.Since(s.PhaseSince).Seconds()) }
+func (s Status) PhaseFor() time.Duration { return time.Since(s.PhaseSince) }
 
 func (s Status) TranslatedPercent() int {
 	if s.Chapters <= 0 {
@@ -109,6 +112,7 @@ func (r *runner) finish(url, editionID string, res Result, err error) {
 	st.Finished = true
 	if err != nil {
 		st.Err = err.Error()
+		st.ErrKind = errorKind(err)
 		return
 	}
 	st.Title = res.Title
@@ -173,6 +177,7 @@ func (im *Importer) Start(ctx context.Context, rawURL string, opts ImportOptions
 
 	go func() {
 		opts.onProgress = func(e job.Event) { im.runner.progress(rawURL, opts.EditionID, e) }
+		opts.statusKey = key(rawURL, opts.EditionID)
 
 		res, err := im.Import(ctx, rawURL, opts)
 		im.runner.finish(rawURL, opts.EditionID, res, err)
@@ -212,6 +217,18 @@ func (im *Importer) StartRedownload(ctx context.Context, bookID string) error {
 		return err
 	}
 	opts.Redownload = true
+	if !im.Start(ctx, url, opts) {
+		return errAlreadyRunning
+	}
+	return nil
+}
+
+func (im *Importer) StartRange(ctx context.Context, bookID string, from, to int) error {
+	url, opts, err := im.linkOf(ctx, bookID)
+	if err != nil {
+		return err
+	}
+	opts.FromChapter, opts.ToChapter = from, to
 	if !im.Start(ctx, url, opts) {
 		return errAlreadyRunning
 	}
@@ -352,4 +369,26 @@ func (im *Importer) linkOf(ctx context.Context, bookID string) (url string, opts
 		where sb.book_id = ? limit 1`, bookID).
 		Scan(&url, &opts.EditionID, &opts.FromChapter, &opts.ToChapter)
 	return url, opts, err
+}
+
+func errorKind(err error) string {
+	switch {
+	case errors.Is(err, ErrTranslatorDown):
+		return "translatorDown"
+	case errors.Is(err, ErrSiteBlocked):
+		return "siteBlocked"
+	case errors.Is(err, ErrSiteSlow):
+		return "siteSlow"
+	case errors.Is(err, ErrNotFound):
+		return "notFound"
+	}
+	return ""
+}
+
+func (s Status) Remaining() time.Duration {
+	left := s.Chapters - s.Translated
+	if s.PerChapter <= 0 || left <= 0 {
+		return 0
+	}
+	return time.Duration(left) * s.PerChapter
 }

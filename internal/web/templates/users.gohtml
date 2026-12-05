@@ -50,7 +50,7 @@
         <tr>
           <td><strong>{{.Name}}</strong>{{if eq .ID $me.ID}} <span class="pill">{{t $L "pill.you"}}</span>{{end}}</td>
           <td>{{if .IsAdmin}}<span class="pill pill-accent">{{t $L "pill.admin"}}</span>{{else}}<span class="pill">{{t $L "pill.reader"}}</span>{{end}}</td>
-          <td>{{ago .CreatedAt}}</td>
+          <td>{{ago $L .CreatedAt}}</td>
           <td>
             <form class="form-row" method="post" action="/users/{{.ID}}/password" style="gap:6px">
               <input type="hidden" name="csrf" value="{{$csrf}}">

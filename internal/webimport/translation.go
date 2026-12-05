@@ -26,11 +26,12 @@ const (
 )
 
 type translatorState struct {
-	mu       sync.Mutex
-	down     bool
-	reason   string
-	since    time.Time
-	progress map[int64]source.Progress
+	mu         sync.Mutex
+	perChapter time.Duration
+	down       bool
+	reason     string
+	since      time.Time
+	progress   map[int64]source.Progress
 }
 
 func (s *translatorState) set(err error) {
@@ -123,10 +124,13 @@ func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteI
 	if p.Next == 0 {
 		return nil
 	}
+	per := im.translator.average()
 	im.runner.update(opts.statusKey, func(st *Status) {
 		st.Phase, st.PhaseSince = "model", time.Now()
 		st.Chapter, st.Chapters, st.Translated = p.Next, p.Total, p.Translated
+		st.PerChapter = per
 	})
+	began := time.Now()
 	im.stepMu.Lock()
 	im.stepKey = opts.statusKey
 	im.stepMu.Unlock()
@@ -157,7 +161,10 @@ func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteI
 		return nil
 	}
 	if ci != nil {
-		im.runner.update(opts.statusKey, func(st *Status) { st.Translated = p.Translated + 1 })
+		per := im.translator.took(time.Since(began))
+		im.runner.update(opts.statusKey, func(st *Status) {
+			st.Translated, st.PerChapter = p.Translated+1, per
+		})
 		slog.Info("translated a chapter", "book", remoteID, "chapter", ci.Index, "translated", p.Translated+1, "of", p.Total)
 	}
 	return nil
@@ -320,4 +327,21 @@ func (im *Importer) onStep(s translate.Step) {
 		st.Phase, st.PhaseSince = string(s.Stage), time.Now()
 		st.Piece, st.Pieces, st.Attempt = s.Piece, s.Pieces, s.Attempt
 	})
+}
+
+func (s *translatorState) took(d time.Duration) time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.perChapter == 0 {
+		s.perChapter = d
+	} else {
+		s.perChapter = (s.perChapter*3 + d) / 4
+	}
+	return s.perChapter
+}
+
+func (s *translatorState) average() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.perChapter
 }

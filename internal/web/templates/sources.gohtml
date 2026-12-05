@@ -80,7 +80,7 @@
 
     <ul class="meta">
       <li><span class="k">{{t $L "th.books"}}</span><span>{{num .BookCount}}</span></li>
-      <li><span class="k">{{t $L "sources.lastGoodScan"}}</span><span>{{ago .LastOKScanAt}}</span></li>
+      <li><span class="k">{{t $L "sources.lastGoodScan"}}</span><span>{{ago $L .LastOKScanAt}}</span></li>
       <li><span class="k">{{t $L "sources.scansEvery"}}</span><span>{{.ScanIntervalSec}} s</span></li>
       <li><span class="k">{{t $L "th.priority"}}</span><span>{{.Priority}}</span></li>
     </ul>
@@ -159,7 +159,7 @@
         <tbody>
           {{range .Runs}}
           <tr>
-            <td>{{ago .StartedAt}}</td>
+            <td>{{ago $L .StartedAt}}</td>
             <td>
               {{if eq .Status "ok"}}<span class="pill pill-ok">{{t $L "pill.done"}}</span>
               {{else if eq .Status "running"}}<span class="pill pill-accent">{{t $L "pill.running"}}</span>

@@ -62,7 +62,7 @@
             {{end}}
           </td>
           <td class="num">{{bytes .Size}}</td>
-          <td>{{ago .AddedAt}}</td>
+          <td>{{ago $L .AddedAt}}</td>
           <td>
             {{if not .Missing}}
             <form class="inline-form" method="post" action="/uploads/{{.SourceBookID}}/remove">

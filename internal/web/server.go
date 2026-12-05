@@ -170,6 +170,7 @@ func (s *Server) Mount() http.Handler {
 	mux.HandleFunc("POST /imports", s.requireLogin(s.handleImportStart))
 	mux.HandleFunc("POST /imports/{id}/refresh", s.requireLogin(s.handleImportRefresh))
 	mux.HandleFunc("POST /imports/{id}/rebuild", s.requireLogin(s.handleImportRebuild))
+	mux.HandleFunc("POST /imports/{id}/range", s.requireLogin(s.handleImportRange))
 	mux.HandleFunc("POST /imports/{id}/redownload", s.requireLogin(s.handleImportRedownload))
 	mux.HandleFunc("POST /imports/token", s.requireAdmin(s.handleImportToken))
 
@@ -272,6 +273,7 @@ func templateFuncs() template.FuncMap {
 		},
 		"authors": formatAuthors,
 		"ago":     humanAgo,
+		"dur":     humanDuration,
 		"bytes":   humanBytes,
 		"num":     humanNumber,
 		"shortID": func(s string) string { return firstN(s, 8) },
@@ -336,26 +338,40 @@ func formatSeries(name string, index any) string {
 
 // humanAgo renders a stored timestamp as elapsed time, which is what an
 // operator actually wants to know about a scan or a sync.
-func humanAgo(ts string) string {
-	if ts == "" {
-		return "never"
-	}
+func humanAgo(lang Lang, ts string) string {
 	t := store.ParseTime(ts)
-	if t.IsZero() {
-		return "never"
+	if ts == "" || t.IsZero() {
+		return T(lang, "time.never")
 	}
 	d := time.Since(t)
 	switch {
 	case d < time.Minute:
-		return "just now"
+		return T(lang, "time.justNow")
 	case d < time.Hour:
-		return fmt.Sprintf("%d min ago", int(d.Minutes()))
+		return T(lang, Msg("time.minAgo", fmt.Sprint(int(d.Minutes()))))
 	case d < 24*time.Hour:
-		return fmt.Sprintf("%d h ago", int(d.Hours()))
+		return T(lang, Msg("time.hAgo", fmt.Sprint(int(d.Hours()))))
 	case d < 30*24*time.Hour:
-		return fmt.Sprintf("%d d ago", int(d.Hours()/24))
+		return T(lang, Msg("time.dAgo", fmt.Sprint(int(d.Hours()/24))))
 	default:
-		return t.Format("2 Jan 2006")
+		return localDate(lang, t)
+	}
+}
+
+func humanDuration(lang Lang, d time.Duration) string {
+	switch {
+	case d <= 0:
+		return "—"
+	case d < time.Minute:
+		return T(lang, Msg("time.sec", fmt.Sprint(int(d.Seconds()))))
+	case d < time.Hour:
+		return T(lang, Msg("time.min", fmt.Sprint(int(d.Round(time.Minute).Minutes()))))
+	case d < 48*time.Hour:
+		h := int(d.Hours())
+		m := int(d.Minutes()) - h*60
+		return T(lang, Msg("time.h", fmt.Sprint(h))) + " " + T(lang, Msg("time.min", fmt.Sprint(m)))
+	default:
+		return T(lang, Msg("time.days", fmt.Sprint(int(d.Hours()/24))))
 	}
 }
 

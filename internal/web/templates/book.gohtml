@@ -27,7 +27,7 @@
       {{else}}
       <span class="pill">{{$d.Progress.Rounded}}%</span>
       {{end}}
-      {{if $d.Progress.LastRead}}<div class="mono muted">{{ago $d.Progress.LastRead}}</div>{{end}}
+      {{if $d.Progress.LastRead}}<div class="mono muted">{{ago $L $d.Progress.LastRead}}</div>{{end}}
     </div>
     {{end}}
     <span class="book-flags" style="margin-top:10px">
@@ -270,9 +270,9 @@
                 {{if eq .Progress.Status "Finished"}}<span class="pill pill-ok">{{t $L "read.finished"}}</span>
                 {{else if .Progress.Started}}{{.Progress.Rounded}}%
                 {{else}}<span class="muted">{{t $L "read.notStarted"}}</span>{{end}}
-                {{if .Progress.LastRead}}<div class="mono">{{ago .Progress.LastRead}}</div>{{end}}
+                {{if .Progress.LastRead}}<div class="mono">{{ago $L .Progress.LastRead}}</div>{{end}}
               </td>
-              <td>{{ago .LastSyncAt}}</td>
+              <td>{{ago $L .LastSyncAt}}</td>
             </tr>
             {{end}}
           </tbody>

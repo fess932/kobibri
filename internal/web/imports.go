@@ -142,6 +142,23 @@ func (s *Server) handleImportRefresh(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, "/imports", "flash.checkingForChapters", "")
 }
 
+func (s *Server) handleImportRange(w http.ResponseWriter, r *http.Request) {
+	if s.imports == nil {
+		redirect(w, r, "/imports", "", "flash.importsOff")
+		return
+	}
+	chapters, ok := chapterRange(r)
+	if !ok {
+		redirect(w, r, "/imports", "", "flash.badChapterRange")
+		return
+	}
+	if err := s.imports.StartRange(s.background, r.PathValue("id"), chapters.FromChapter, chapters.ToChapter); err != nil {
+		redirect(w, r, "/imports", "flash.importAlreadyRunning", "")
+		return
+	}
+	redirect(w, r, "/imports", "flash.rangeChanged", "")
+}
+
 func (s *Server) handleImportRebuild(w http.ResponseWriter, r *http.Request) {
 	if s.imports == nil {
 		redirect(w, r, "/imports", "", "flash.importsOff")
@@ -184,6 +201,15 @@ func (s *Server) renderImports(w http.ResponseWriter, r *http.Request,
 		data.Pending = s.imports.PendingTranslations(r.Context())
 		if imported, err := s.imports.List(r.Context()); err == nil {
 			data.Imported = imported
+			titles := map[string]string{}
+			for _, it := range imported {
+				titles[it.URL+"#"+it.EditionID] = it.Title
+			}
+			for i, st := range data.Running {
+				if st.Title == "" {
+					data.Running[i].Title = titles[st.URL+"#"+st.EditionID]
+				}
+			}
 		}
 		if history, err := s.imports.Events(r.Context(), importHistoryShown); err == nil {
 			data.History = history

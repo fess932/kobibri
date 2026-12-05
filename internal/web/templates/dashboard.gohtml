@@ -78,7 +78,7 @@
           <td>{{template "source-status" (dict "Lang" $L "S" .)}}</td>
           <td class="num">{{num .BookCount}}</td>
           <td class="num">{{.Priority}}</td>
-          <td>{{ago .LastOKScanAt}}</td>
+          <td>{{ago $L .LastOKScanAt}}</td>
           <td class="mono">{{.LibraryPath}}</td>
         </tr>
         {{end}}
@@ -111,7 +111,7 @@
           <td><strong>{{if .Model}}{{.Model}}{{else}}{{t $L "devices.unnamed"}}{{end}}</strong></td>
           <td>{{.UserName}}</td>
           <td class="mono">{{if .Firmware}}{{.Firmware}}{{else}}—{{end}}</td>
-          <td>{{ago .LastSyncAt}}</td>
+          <td>{{ago $L .LastSyncAt}}</td>
           <td class="num">{{.TombstoneN}}</td>
         </tr>
         {{end}}

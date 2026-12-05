@@ -64,8 +64,8 @@
           <tr>
             <td>{{if .Label}}{{.Label}}{{else}}—{{end}}</td>
             <td class="mono">{{.TokenHint}}…</td>
-            <td>{{ago .CreatedAt}}</td>
-            <td>{{ago .LastUsedAt}}</td>
+            <td>{{ago $L .CreatedAt}}</td>
+            <td>{{ago $L .LastUsedAt}}</td>
             <td>
               {{if .RevokedAt}}<span class="pill pill-bad">{{t $L "pill.revoked"}}</span>
               {{else}}
@@ -91,7 +91,7 @@
     <div>
       <h2>{{if .Model}}{{.Model}}{{else}}{{t $L "devices.unnamed"}}{{end}}</h2>
       <p>{{.UserName}} · {{t $L "devices.firmware"}} {{if .Firmware}}{{.Firmware}}{{else}}{{t $L "devices.unknown"}}{{end}} ·
-         {{t $L "devices.lastSeen"}} {{ago .LastSeenAt}}</p>
+         {{t $L "devices.lastSeen"}} {{ago $L .LastSeenAt}}</p>
     </div>
     <form class="inline-form" method="post" action="/devices/{{.ID}}/resend"
           data-confirm="{{t $L "devices.confirmResend"}}">
@@ -101,7 +101,7 @@
   </div>
   <div class="card-body">
     <ul class="meta">
-      <li><span class="k">{{t $L "th.lastSync"}}</span><span>{{ago .LastSyncAt}}</span></li>
+      <li><span class="k">{{t $L "th.lastSync"}}</span><span>{{ago $L .LastSyncAt}}</span></li>
       <li><span class="k">{{t $L "devices.deviceID"}}</span><span class="mono">{{if .KoboDeviceID}}{{.KoboDeviceID}}{{else}}—{{end}}</span></li>
       <li><span class="k">{{t $L "th.key"}}</span><span class="mono">{{.TokenHint}}…{{if .TokenLabel}} ({{.TokenLabel}}){{end}}</span></li>
     </ul>
@@ -120,7 +120,7 @@
         <tbody>
           {{range .Syncs}}
           <tr>
-            <td>{{ago .StartedAt}}</td>
+            <td>{{ago $L .StartedAt}}</td>
             <td class="num">{{.NewBooks}}</td>
             <td class="num">{{.ChangedBooks}}</td>
             <td class="num">{{.RemovedBooks}}</td>
@@ -149,7 +149,7 @@
           {{range .Tombstones}}
           <tr>
             <td>{{if .Title}}<a href="/books/{{.BookID}}">{{.Title}}</a>{{else}}<span class="mono">{{.BookID}}</span>{{end}}</td>
-            <td>{{ago .CreatedAt}}</td>
+            <td>{{ago $L .CreatedAt}}</td>
             <td>
               <form class="inline-form" method="post" action="/devices/{{$dev}}/tombstones/{{.BookID}}/forget">
                 <input type="hidden" name="csrf" value="{{$csrf}}">
