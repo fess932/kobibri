@@ -2,6 +2,7 @@ package web
 
 import (
 	"html/template"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -44,6 +45,18 @@ func TestImportsPageShowsTranslationAsItGoes(t *testing.T) {
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("page lacks %q", want)
+		}
+	}
+	seen := map[string]bool{}
+	for _, m := range regexp.MustCompile(`id="([^"]+)" data-live`).FindAllStringSubmatch(html, -1) {
+		if seen[m[1]] {
+			t.Errorf("two parts that update in place share the id %q", m[1])
+		}
+		seen[m[1]] = true
+	}
+	for _, id := range []string{"imports-running", "imports-refresh", "imp-0-chapters"} {
+		if !seen[id] {
+			t.Errorf("%q does not update in place", id)
 		}
 	}
 }

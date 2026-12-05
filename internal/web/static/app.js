@@ -186,13 +186,48 @@
     if (auto) {
       var every = parseInt(auto.dataset.refresh, 10) * 1000 || 5000;
       refreshTimer = setTimeout(function () {
-        if (document.hidden || inflight || document.activeElement.matches("input, select, textarea")) {
+        if (document.hidden || inflight) {
           enhance();
           return;
         }
-        go(location.href, { method: "GET" }, { push: false, keepScroll: true });
+        refreshLive();
       }, every);
     }
+  }
+
+  function editing() {
+    var el = document.activeElement;
+    return !!(el && el.matches("input, select, textarea")) || !!document.querySelector("details[open]");
+  }
+
+  function liveIDs(root) {
+    return Array.prototype.map.call(root.querySelectorAll("[data-live]"), function (el) { return el.id; }).join(" ");
+  }
+
+  function refreshLive() {
+    var here = location.href;
+    fetch(here.split("#")[0], { credentials: "same-origin" }).then(function (res) {
+      var type = res.headers.get("Content-Type") || "";
+      if (!res.ok || type.indexOf("text/html") !== 0 || res.url !== here.split("#")[0]) throw new Error("full");
+      return res.text();
+    }).then(function (html) {
+      if (location.href !== here || inflight) return;
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      if (liveIDs(doc) !== liveIDs(document)) {
+        if (!editing()) swap(html, here, { push: false, keepScroll: true });
+        else enhance();
+        return;
+      }
+      document.querySelectorAll("[data-live]").forEach(function (el) {
+        var fresh = doc.getElementById(el.id);
+        if (fresh && fresh.innerHTML !== el.innerHTML) el.innerHTML = fresh.innerHTML;
+      });
+      enhance();
+    }).catch(function () {
+      if (location.href !== here || inflight) return;
+      if (editing()) enhance();
+      else go(here, { method: "GET" }, { push: false, keepScroll: true });
+    });
   }
 
   history.replaceState({ boosted: true }, "", cleanURL(location.href));
