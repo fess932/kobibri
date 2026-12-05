@@ -45,6 +45,9 @@ services:
       # turn: whichever answers translates. Unset, books stay in English.
       # KOBIBRI_TRANSLATE_URL: http://192.168.1.20:1234/v1
       # KOBIBRI_TRANSLATE_MODEL: gemma-4-12b-it
+      # freewebnovel.com is read through a real browser, kept out of this image:
+      # the chrome service below. Without it such links cannot be imported.
+      KOBIBRI_BROWSER: http://chrome:9222
       # The image already defaults to debug, which is what you want while a
       # reader is being set up: every request it makes is logged, and the
       # failures worth catching here are the silent ones. Set it to info once
@@ -54,6 +57,13 @@ services:
       # KOBIBRI_KEPUB_CACHE_BYTES: "4294967296"
       # KOBIBRI_EPUB_CACHE_BYTES: "4294967296"
       # KOBIBRI_COVER_CACHE_BYTES: "1073741824"
+
+  # Headless Chrome for freewebnovel.com, driven over DevTools. Stopping it only
+  # pauses those imports; kobibri reconnects when it is back.
+  chrome:
+    image: docker.io/chromedp/headless-shell:latest
+    restart: unless-stopped
+    shm_size: 1gb
 
 volumes:
   kobibri-data:

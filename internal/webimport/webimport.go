@@ -117,7 +117,7 @@ func New(opts Options) (*Importer, error) {
 		booksDir: booksDir, runner: newRunner(),
 		wake: make(chan struct{}, 1),
 	}
-	im.foreign = freewebnovel.NewSource(freewebnovel.WithBrowser(opts.Browser))
+	im.foreign = freewebnovel.NewSource(browserOption(opts.Browser))
 	if opts.TranslateURL != "" {
 		im.model = llm.NewPool(llm.SplitURLs(opts.TranslateURL), opts.TranslateModel)
 		im.translated = source.Wrap(im.foreign, filepath.Join(opts.Root, "translations"), translate.New(im.model))
@@ -770,3 +770,12 @@ func calibreIDFor(rawURL string) int64 {
 }
 
 var _ = time.Now
+
+func browserOption(browser string) freewebnovel.Option {
+	for _, scheme := range []string{"http://", "https://", "ws://", "wss://"} {
+		if strings.HasPrefix(browser, scheme) {
+			return freewebnovel.WithRemoteBrowser(browser)
+		}
+	}
+	return freewebnovel.WithBrowser(browser)
+}
