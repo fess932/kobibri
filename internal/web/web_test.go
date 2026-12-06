@@ -890,7 +890,7 @@ func TestImportsPageShowsTheHistory(t *testing.T) {
 		}
 	}
 
-	status, body := e.get("/imports")
+	status, body := e.get("/imports?tab=history")
 	if status != 200 {
 		t.Fatalf("status = %d", status)
 	}
@@ -1021,5 +1021,60 @@ func TestTheReaderFrameNeedsNoCookie(t *testing.T) {
 	}
 	if got := status("/books/" + e.bookID + "/read"); got == 200 {
 		t.Error("the reader page itself opened without a session")
+	}
+}
+
+func TestATrackedBookCanBePausedAndResumed(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+
+	var sourceBookID int64
+	if err := e.store.Reader().QueryRowContext(e.ctx,
+		`SELECT id FROM source_books WHERE book_id = ?`, e.bookID).Scan(&sourceBookID); err != nil {
+		t.Fatal(err)
+	}
+	now := store.Now()
+	if _, err := e.store.Writer().ExecContext(e.ctx, `
+		INSERT INTO web_imports (source_book_id, url, provider, remote_book_id, edition_id,
+		                         job_dir, chapters_total, chapters_done, created_at,
+		                         updated_at, build_sig, checked_at)
+		VALUES (?, 'https://example.test/book/1', 'faketest', '1', '', 'jobdir', 12, 12, ?, ?, 'sig', ?)`,
+		sourceBookID, now, now, now); err != nil {
+		t.Fatal(err)
+	}
+
+	pause := `action="/imports/` + e.bookID + `/pause"`
+	resume := `action="/imports/` + e.bookID + `/resume"`
+	if _, body := e.get("/imports"); !strings.Contains(body, pause) || strings.Contains(body, resume) {
+		t.Fatal("a running book does not offer Pause")
+	}
+
+	post := func(action string) {
+		resp, err := e.client.PostForm(e.server.URL+"/imports/"+e.bookID+"/"+action, url.Values{"csrf": {e.csrf()}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+	}
+	paused := func() bool {
+		var p bool
+		if err := e.store.Reader().QueryRowContext(e.ctx,
+			`SELECT paused FROM web_imports WHERE source_book_id = ?`, sourceBookID).Scan(&p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	post("pause")
+	if !paused() {
+		t.Fatal("Pause did not pause")
+	}
+	if _, body := e.get("/imports"); !strings.Contains(body, resume) || strings.Contains(body, pause) {
+		t.Fatal("a paused book does not offer Resume")
+	}
+
+	post("resume")
+	if paused() {
+		t.Fatal("Resume did not resume")
 	}
 }

@@ -27,8 +27,8 @@ import (
 	"github.com/fess932/ntranslate/source"
 	"github.com/fess932/ntranslate/translate"
 
-	"github.com/fess932/kobibri/internal/ingest"
 	"github.com/fess932/kobibri/internal/events"
+	"github.com/fess932/kobibri/internal/ingest"
 	"github.com/fess932/kobibri/internal/store"
 )
 
@@ -255,8 +255,11 @@ func (im *Importer) Import(ctx context.Context, rawURL string, opts ImportOption
 		return Result{}, err
 	}
 
-	if err := im.translateNext(ctx, src, remoteID, opts); err != nil {
-		return Result{}, err
+	paused := im.paused(ctx, rawURL, opts.EditionID)
+	if !paused {
+		if err := im.translateNext(ctx, src, remoteID, opts); err != nil {
+			return Result{}, err
+		}
 	}
 	im.runner.update(opts.statusKey, func(st *Status) {
 		if st.Phase != "" {
@@ -317,7 +320,28 @@ func (im *Importer) Import(ctx context.Context, rawURL string, opts ImportOption
 		"chapters", before.Total, "already_here", before.Done, "to_fetch", before.Left(),
 		"token", im.HasToken())
 
-	if err := j.Download(ctx, src, job.DownloadOptions{OnChapter: opts.onProgress}); err != nil {
+	download, stopDownload := context.WithCancel(ctx)
+	defer stopDownload()
+	if paused {
+		stopDownload()
+	}
+	onChapter := func(e job.Event) {
+		if opts.onProgress != nil {
+			opts.onProgress(e)
+		}
+		if im.paused(ctx, rawURL, opts.EditionID) {
+			stopDownload()
+		}
+	}
+	err = j.Download(download, src, job.DownloadOptions{OnChapter: onChapter})
+	switch {
+	case err == nil:
+	case ctx.Err() == nil && download.Err() != nil:
+		slog.Info("download paused", "url", rawURL)
+		if redownload {
+			return Result{}, errPaused
+		}
+	default:
 		// A partial download is still worth assembling: a serial that is missing
 		// its newest chapter is better on the reader than nothing at all.
 		slog.Warn("download did not finish", "url", rawURL, "err", err)
@@ -474,6 +498,7 @@ type Imported struct {
 	// CheckedAt is when the site was last asked, which is not when the book last
 	// changed: a serial is checked every few hours and updated every few weeks.
 	CheckedAt string
+	Paused    bool
 
 	Translation *source.Progress
 }
@@ -482,7 +507,7 @@ func (im *Importer) List(ctx context.Context) ([]Imported, error) {
 	rows, err := im.store.Reader().QueryContext(ctx, `
 		select coalesce(sb.book_id, ''), w.source_book_id, w.url, w.edition_id, w.provider,
 		       w.job_dir, sb.title, w.chapters_total, w.chapters_done, w.last_error,
-		       w.updated_at, w.checked_at, w.from_chapter, w.to_chapter
+		       w.updated_at, w.checked_at, w.from_chapter, w.to_chapter, w.paused
 		from web_imports w
 		join source_books sb on sb.id = w.source_book_id
 		order by w.updated_at desc`)
@@ -496,7 +521,7 @@ func (im *Importer) List(ctx context.Context) ([]Imported, error) {
 		var i Imported
 		if err := rows.Scan(&i.BookID, &i.SourceBookID, &i.URL, &i.EditionID, &i.Provider,
 			&i.JobDir, &i.Title, &i.ChaptersTotal, &i.ChaptersDone, &i.LastError,
-			&i.UpdatedAt, &i.CheckedAt, &i.FromChapter, &i.ToChapter); err != nil {
+			&i.UpdatedAt, &i.CheckedAt, &i.FromChapter, &i.ToChapter, &i.Paused); err != nil {
 			return nil, err
 		}
 		if p, ok := im.TranslationProgress(i.SourceBookID); ok {

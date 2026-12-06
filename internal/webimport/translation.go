@@ -285,7 +285,7 @@ func (im *Importer) translateRound(ctx context.Context) (progressed, stuck bool)
 		if ctx.Err() != nil {
 			return false, false
 		}
-		if it.Provider != im.translated.ID() {
+		if it.Provider != im.translated.ID() || it.Paused {
 			continue
 		}
 		remoteID, ok := im.translated.ParseRef(it.URL)

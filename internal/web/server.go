@@ -177,6 +177,8 @@ func (s *Server) Mount() http.Handler {
 	mux.HandleFunc("POST /imports/{id}/rebuild", s.requireLogin(s.emits(s.handleImportRebuild, events.Imports)))
 	mux.HandleFunc("POST /imports/{id}/range", s.requireLogin(s.emits(s.handleImportRange, events.Imports)))
 	mux.HandleFunc("POST /imports/{id}/redownload", s.requireLogin(s.emits(s.handleImportRedownload, events.Imports)))
+	mux.HandleFunc("POST /imports/{id}/pause", s.requireLogin(s.emits(s.handleImportPause, events.Imports)))
+	mux.HandleFunc("POST /imports/{id}/resume", s.requireLogin(s.emits(s.handleImportResume, events.Imports)))
 	mux.HandleFunc("POST /imports/token", s.requireAdmin(s.emits(s.handleImportToken, events.Imports)))
 
 	mux.HandleFunc("GET /devices", s.requireLogin(s.handleDevices))
@@ -272,7 +274,11 @@ func redirect(w http.ResponseWriter, r *http.Request, path, ok, errMsg string) {
 		q.Set("err", errMsg)
 	}
 	if len(q) > 0 {
-		path += "?" + q.Encode()
+		sep := "?"
+		if strings.Contains(path, "?") {
+			sep = "&"
+		}
+		path += sep + q.Encode()
 	}
 	http.Redirect(w, r, path, http.StatusSeeOther)
 }

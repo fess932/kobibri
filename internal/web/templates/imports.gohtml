@@ -15,6 +15,13 @@
 <p class="empty">{{t $L "imports.disabled"}}</p>
 {{else}}
 
+<nav class="subnav" aria-label="{{t $L "imports.title"}}">
+  <a href="/imports" {{if eq $d.Tab ""}}aria-current="page"{{end}}>{{t $L "imports.imported"}}{{if $d.Imported}} · {{len $d.Imported}}{{end}}</a>
+  <a href="/imports?tab=add" {{if eq $d.Tab "add"}}aria-current="page"{{end}}>{{t $L "imports.tabAdd"}}</a>
+  <a href="/imports?tab=history" {{if eq $d.Tab "history"}}aria-current="page"{{end}}>{{t $L "imports.history"}}</a>
+</nav>
+
+{{if eq $d.Tab "add"}}
 <section class="card">
   <div class="card-head"><div><h2>{{t $L "imports.add"}}</h2></div></div>
   <div class="card-body">
@@ -114,8 +121,9 @@
 </section>
 {{end}}
 
+{{else}}
 {{template "imports-live" .}}
-
+{{end}}
 
 {{end}}
 
@@ -126,7 +134,11 @@
 {{$d := .Data}}
 {{$csrf := .CSRF}}
 {{$L := .Lang}}
-<div id="imports-live" hx-get="/imports" hx-trigger="imports from:body" hx-select="#imports-live" hx-swap="outerMorph">
+<div id="imports-live" hx-get="/imports{{if $d.Tab}}?tab={{$d.Tab}}{{end}}" hx-trigger="imports from:body" hx-select="#imports-live" hx-swap="outerMorph">
+
+{{if eq $d.Tab "history"}}
+{{template "imports-history" .}}
+{{else}}
 
 {{if $d.Translator.Down}}
 <div class="warnings">
@@ -163,6 +175,7 @@
             {{else}}<span class="hint">{{t $L "imports.starting"}}</span>{{end}}
           </td>
           <td>
+            {{if .Pausing}}<span class="pill pill-warn">{{t $L "imports.pausing"}}</span>{{end}}
             {{if .ErrKind}}<span class="pill pill-bad">{{t $L (printf "imports.err.%s" .ErrKind)}}</span>
             {{else if .Err}}<span class="pill pill-bad">{{.Err}}</span>
             {{else if .Finished}}<span class="pill pill-ok">{{t $L "pill.done"}}</span>
@@ -191,6 +204,7 @@
         <tr>
           <td>
             {{if .BookID}}<a href="/books/{{.BookID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}
+            {{if .Paused}}<div><span class="pill pill-warn">{{t $L "imports.paused"}}</span></div>{{end}}
             {{if .LastError}}<div><span class="pill pill-warn">{{.LastError}}</span></div>{{end}}
           </td>
           <td class="num">{{.ChaptersDone}} / {{.ChaptersTotal}}
@@ -199,8 +213,21 @@
           <td class="mono">{{.URL}}</td>
           <td>{{ago $L .UpdatedAt}}</td>
           <td>{{if .CheckedAt}}{{ago $L .CheckedAt}}{{else}}—{{end}}</td>
-          <td id="imp-{{.SourceBookID}}-actions" hx-morph-skip>
-            {{if .BookID}}
+          <td id="imp-{{.SourceBookID}}-actions{{if .Paused}}-paused{{end}}" hx-morph-skip>
+            {{if and .BookID .Paused}}
+            <form class="inline-form" method="post" action="/imports/{{.BookID}}/resume">
+              <input type="hidden" name="csrf" value="{{$csrf}}">
+              <button class="btn btn-sm btn-primary" type="submit">{{t $L "imports.resume"}}</button>
+            </form>
+            <form class="inline-form" method="post" action="/imports/{{.BookID}}/rebuild">
+              <input type="hidden" name="csrf" value="{{$csrf}}">
+              <button class="btn btn-sm" type="submit" title="{{t $L "imports.rebuildHint"}}">{{t $L "imports.rebuild"}}</button>
+            </form>
+            {{else if .BookID}}
+            <form class="inline-form" method="post" action="/imports/{{.BookID}}/pause">
+              <input type="hidden" name="csrf" value="{{$csrf}}">
+              <button class="btn btn-sm" type="submit">{{t $L "imports.pause"}}</button>
+            </form>
             {{if .ToChapter}}
             <span class="pill">{{t $L "imports.fixedRange"}}</span>
             {{else}}
@@ -241,11 +268,19 @@
   {{end}}
 </section>
 
-{{if $d.History}}
+{{end}}
+
+</div>
+{{end}}
+
+{{define "imports-history"}}
+{{$d := .Data}}
+{{$L := .Lang}}
 <section class="card">
   <div class="card-head">
     <div><h2>{{t $L "imports.history"}}</h2><p>{{t $L "imports.historyLede"}}</p></div>
   </div>
+  {{if $d.History}}
   <div class="table-wrap">
     <table>
       <thead>
@@ -274,8 +309,8 @@
       </tbody>
     </table>
   </div>
+  {{else}}
+  <div class="card-body"><p class="empty">{{t $L "imports.noHistory"}}</p></div>
+  {{end}}
 </section>
-{{end}}
-
-</div>
 {{end}}

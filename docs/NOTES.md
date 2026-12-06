@@ -528,4 +528,4 @@ Newest last. One or two lines each — what changed and the non-obvious why.
   never render (measured in Chrome, 2026-10-07; the cookie-jar test could not see it). The
   frame is therefore served from `/books/{id}/page/{pass}/{look}/…`, where the pass is an
   HMAC over book, user and a 12–24 h expiry under a per-process key. No cookie involved.
-
+- Imports can be paused per book (`web_imports.paused`). A pause never cuts a step short: the chapter being downloaded or translated finishes, then the periodic check and the translation loop skip the book until it is resumed.

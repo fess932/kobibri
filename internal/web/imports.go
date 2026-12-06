@@ -11,6 +11,7 @@ import (
 )
 
 type importsData struct {
+	Tab string
 	// Link is what the person typed, kept so the form does not empty itself.
 	Link string
 	From int
@@ -34,6 +35,44 @@ type importsData struct {
 // to cover a fortnight of a few serials, short enough to read.
 const importHistoryShown = 50
 
+const (
+	importsTracked = ""
+	importsAdd     = "add"
+	importsHistory = "history"
+)
+
+func importsTab(r *http.Request) string {
+	switch tab := r.URL.Query().Get("tab"); tab {
+	case importsAdd, importsHistory:
+		return tab
+	}
+	return importsTracked
+}
+
+func (s *Server) handleImportPause(w http.ResponseWriter, r *http.Request) {
+	if s.imports == nil {
+		redirect(w, r, "/imports", "", "flash.importsOff")
+		return
+	}
+	if err := s.imports.Pause(r.Context(), r.PathValue("id")); err != nil {
+		redirect(w, r, "/imports", "", err.Error())
+		return
+	}
+	redirect(w, r, "/imports", "flash.importPaused", "")
+}
+
+func (s *Server) handleImportResume(w http.ResponseWriter, r *http.Request) {
+	if s.imports == nil {
+		redirect(w, r, "/imports", "", "flash.importsOff")
+		return
+	}
+	if err := s.imports.Resume(s.background, r.PathValue("id")); err != nil {
+		redirect(w, r, "/imports", "", err.Error())
+		return
+	}
+	redirect(w, r, "/imports", "flash.importResumed", "")
+}
+
 func (s *Server) handleImports(w http.ResponseWriter, r *http.Request) {
 	s.renderImports(w, r, webimport.ImportOptions{}, r.URL.Query().Get("link"), nil, "", "")
 }
@@ -46,13 +85,13 @@ func (s *Server) handleImports(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleImportLookup(w http.ResponseWriter, r *http.Request) {
 	link := strings.TrimSpace(r.FormValue("link"))
 	if s.imports == nil || link == "" {
-		redirect(w, r, "/imports", "", "flash.needLink")
+		redirect(w, r, "/imports?tab=add", "", "flash.needLink")
 		return
 	}
 
 	chapters, ok := chapterRange(r)
 	if !ok {
-		redirect(w, r, "/imports", "", "flash.badChapterRange")
+		redirect(w, r, "/imports?tab=add", "", "flash.badChapterRange")
 		return
 	}
 
@@ -84,7 +123,7 @@ func lookupError(lang Lang, err error) string {
 }
 
 func (s *Server) handleImportLookupRevisited(w http.ResponseWriter, r *http.Request) {
-	redirect(w, r, "/imports", "", "")
+	redirect(w, r, "/imports?tab=add", "", "")
 }
 
 func chapterRange(r *http.Request) (webimport.ImportOptions, bool) {
@@ -111,7 +150,7 @@ func (s *Server) handleImportStart(w http.ResponseWriter, r *http.Request) {
 	edition := strings.TrimSpace(r.FormValue("edition"))
 
 	if s.imports == nil || link == "" {
-		redirect(w, r, "/imports", "", "flash.needLink")
+		redirect(w, r, "/imports?tab=add", "", "flash.needLink")
 		return
 	}
 
@@ -189,8 +228,12 @@ func (s *Server) handleImportRedownload(w http.ResponseWriter, r *http.Request) 
 func (s *Server) renderImports(w http.ResponseWriter, r *http.Request,
 	chapters webimport.ImportOptions, link string, editions []webimport.Edition, flash, errMsg string) {
 
+	tab := importsTab(r)
+	if editions != nil || errMsg != "" || r.Method == http.MethodPost {
+		tab = importsAdd
+	}
 	data := importsData{
-		Link: link, From: chapters.FromChapter, To: chapters.ToChapter,
+		Tab: tab, Link: link, From: chapters.FromChapter, To: chapters.ToChapter,
 		Editions: editions, Enabled: s.imports != nil,
 	}
 	if s.imports != nil {
@@ -211,14 +254,16 @@ func (s *Server) fillLiveImports(ctx context.Context, data *importsData) {
 	data.Pending = s.imports.PendingTranslations(ctx)
 	if imported, err := s.imports.List(ctx); err == nil {
 		data.Imported = imported
-		titles := map[string]string{}
+		tracked := map[string]webimport.Imported{}
 		for _, it := range imported {
-			titles[it.URL+"#"+it.EditionID] = it.Title
+			tracked[it.URL+"#"+it.EditionID] = it
 		}
 		for i, st := range data.Running {
+			it := tracked[st.URL+"#"+st.EditionID]
 			if st.Title == "" {
-				data.Running[i].Title = titles[st.URL+"#"+st.EditionID]
+				data.Running[i].Title = it.Title
 			}
+			data.Running[i].Pausing = it.Paused
 		}
 	}
 	if history, err := s.imports.Events(ctx, importHistoryShown); err == nil {

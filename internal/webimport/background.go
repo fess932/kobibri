@@ -36,6 +36,8 @@ type Status struct {
 	Piece      int
 	Pieces     int
 	Attempt    int
+
+	Pausing bool
 }
 
 func (s Status) PhaseFor() time.Duration { return time.Since(s.PhaseSince) }
@@ -285,7 +287,7 @@ func (im *Importer) RefreshAll(ctx context.Context) {
 		default:
 		}
 
-		if it.ToChapter > 0 {
+		if it.ToChapter > 0 || it.Paused {
 			continue
 		}
 
