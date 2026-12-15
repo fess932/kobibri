@@ -17,6 +17,12 @@ translation. Voicing is off unless switched on for a book. The audio lives in re
   - Each character keeps one voice for the whole book (`voices.json`).
   - Each part's reference is made of the samples of the speakers in that part, five at most: a
     reference holds 30 s, so a sample is about 5 s.
+- **A book is voiced only after all of it is translated**, in three passes:
+  1. Markup over the whole book: who speaks each line, against the book's character registry.
+  2. Voices: each character gets one, born from their own line, picked from any chapter.
+  3. Voicing, chapter by chapter, with those voices.
+  - Chapters added later to an ongoing book reuse the registry. A new character gets a voice the
+    same way.
 - **Markup:** done by the LLM that already translates (Gemma 4 12B). It splits narration from
   lines, names the speaker and spells numbers.
 - **One GPU, one model at a time.** llama-server already runs as a router with `--models-max 1`.
@@ -98,7 +104,5 @@ kobibri queue (one job at a time)
 
 ## Open questions
 
-- Voice each chapter right after it is translated (two model swaps per chapter), or in batches
-  when the translation queue is empty?
 - readd has its own `tts-jobs`: epub voicing through `TTS_SERVER_URL`, still in development.
   Keep them, or let kobibri's voicing replace them?
