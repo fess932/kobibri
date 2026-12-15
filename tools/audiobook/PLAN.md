@@ -6,8 +6,16 @@ translation. Voicing is off unless switched on for a book. The audio lives in re
 
 ## Decided
 
-- **Voice:** Fish Drama 3, Q4_K_M, with our own mmproj that has the codec encoder (see the
+- **Model:** Fish Drama 3, Q4_K_M, with our own mmproj that has the codec encoder (see the
   README). The owner picked it over VoxCPM2 and Fish S2 Pro on 2026-12-15.
+- **Drama 3 only, at every step.** It makes the voice bank, the references and the chapter. No other TTS is
+  used, VoxCPM2 included: the owner forbade it.
+- **Voices come from a bank made by Drama 3.** Without a reference, Drama reads every speaker tag in one
+  random voice, and it takes no description of a voice.
+  - A bank voice is a seed whose sample phrase is in the right grammatical gender ("я сам видел" /
+    "я сама видела"). A pitch measure checks it: male about 85–155 Hz, female 165–255 Hz.
+  - Each character keeps one voice for the whole book (`voices.json`).
+  - Each part's reference is made of the samples of the speakers in that part, three at most.
 - **Markup:** done by the LLM that already translates (Gemma 4 12B). It splits narration from
   lines, names the speaker and spells numbers.
 - **One GPU, one model at a time.** llama-server already runs as a router with `--models-max 1`.
@@ -41,8 +49,8 @@ kobibri queue (one job at a time)
 
 ## Steps
 
-- [x] Prototype in `tools/audiobook` (`markup.py`, `voice.py`). Chapter 1 of Florida was voiced
-      in 23.5 min of audio.
+- [x] Prototype in `tools/audiobook` (`markup.py`, `voice.py`). Chapter 1 of Florida is voiced, with
+      fixed voices: 19 min of audio in 11 min.
 - [ ] **nixos-config:** a Drama 3 preset in the llama-server models file.
   - Contents: model, our mmproj, `n-cpu-moe 22`, `ctx-size 4096`.
   - The model files go to a fixed path. The mmproj is not downloadable, so it is built once and
@@ -55,10 +63,14 @@ kobibri queue (one job at a time)
     `speaker_ref_text`, `seed`, `n_predict`);
   - join the parts and encode them to opus;
   - tests against a fake server.
-- [ ] **A cast per book, not per chapter.**
-  - Each character gets a clip of 5–7 s, kept with the book.
-  - Each part's reference is built from the clips of the speakers in that part.
-  - A new character gets a clip the first time they speak.
+- [x] **Fixed voices, not a cast per chapter.**
+  - Done by hand for chapter 1 (`voices.json`, bank `m*`/`f*`), voiced through Drama's `/tts`.
+- [ ] **Automatic voice choice.**
+  - Gemma gives each character a profile from the glossary and the text: gender, age, temper,
+    importance.
+  - Pitch, tempo and pitch spread are measured for each bank voice.
+  - Matching rules: gender as a filter; the main characters get the most different voices; minor
+    characters share a voice only if they never meet in one scene.
 - [ ] **Steady speakers across a book.** Gemma 12B gives the same character different names
       from run to run ("Предок" one time, "мистер" the next). Fix it in the library:
   - keep a speaker registry per book;
@@ -82,4 +94,3 @@ kobibri queue (one job at a time)
   when the translation queue is empty?
 - readd has its own `tts-jobs`: epub voicing through `TTS_SERVER_URL`, still in development.
   Keep them, or let kobibri's voicing replace them?
-- Voices: Drama 3's random cast, or reference clips chosen by the owner?

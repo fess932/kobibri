@@ -1,103 +1,110 @@
-"""Voice a marked-up chapter with Fish Drama 3 through llama-tts, one steady voice per speaker.
+"""Voice a marked-up chapter with Fish Drama 3, each character in their own fixed voice.
 
-usage: python3 voice.py markup.json out.wav
-Needs the GPU to itself: stop llama-cpp first.
+usage: python3 voice.py markup.json voices.json out.wav [server]
+
+voices.json maps a speaker to a voice sample and its transcript:
+  {"Рассказчик": {"wav": "bank/m3.wav", "text": "…"}, …, "*": {…}}
+"*" voices any speaker not listed. Every part of the chapter gets a reference made of the
+samples of the speakers in that part, so a voice stays the same through the book.
+server: a llama-server with Drama 3 (default http://127.0.0.1:4700); it needs the GPU.
 """
-import json, os, subprocess, sys, wave
+import base64, io, json, os, sys, urllib.request, wave
 
-TTS = os.path.join(open(os.path.expanduser("~/models/tts/bin.txt")).read().strip(), "llama-tts")
-MODEL = os.path.expanduser("~/models/tts/drama-3-Q4_K_M.gguf")
-MMPROJ = os.path.expanduser("~/models/tts/mmproj-drama-3-enc-BF16.gguf")
-NARRATOR = "Рассказчик"
 CHUNK_CHARS = 900
-CAST_VOICES = 6
+MAX_VOICES = 3          # a reference holds 30 s, about three samples
 CHARS_PER_SECOND = 14
 
 
-def run(text, out, seed, ref=None):
-    with open(out + ".txt", "w") as f:
-        f.write(text)
-    cmd = [TTS, "-m", MODEL, "-mm", MMPROJ, "-ngl", "99", "--n-cpu-moe", "22", "-c", "4096",
-           "-n", "3000", "--seed", str(seed), "-f", out + ".txt", "--output", out]
-    if ref:
-        cmd += ["--tts-speaker-file", ref[0], "--tts-speaker-text", ref[1]]
-    with open(out + ".log", "w") as log:
-        code = subprocess.run(cmd, stdout=log, stderr=log).returncode
-    if code or not os.path.exists(out):
-        raise RuntimeError(f"llama-tts failed ({code}), see {out}.log")
-    return seconds(out)
+def tts(server, text, ref_wav, ref_text, seed):
+    body = json.dumps({"input": text, "seed": seed, "n_predict": 3000,
+                       "speaker_ref_b64": base64.b64encode(ref_wav).decode(),
+                       "speaker_ref_text": ref_text}).encode()
+    req = urllib.request.Request(server + "/tts", body, {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=1800) as r:
+        return r.read()
 
 
-def seconds(path):
-    with wave.open(path) as w:
+def seconds(data):
+    with wave.open(io.BytesIO(data)) as w:
         return w.getnframes() / w.getframerate()
 
 
-def tagged(segs, ids):
-    return " ".join(f"<|speaker:{ids[s['speaker']]}|>{s['text']}" for s in segs)
+def reference(names, voices):
+    """One clip of the speakers' samples in tag order, and its tagged transcript."""
+    out, text, params = io.BytesIO(), [], None
+    with wave.open(out, "wb") as o:
+        for i, name in enumerate(names):
+            v = voices.get(name) or voices["*"]
+            with wave.open(v["wav"]) as w:
+                if params is None:
+                    params = w.getparams()
+                    o.setparams(params)
+                o.writeframes(w.readframes(w.getnframes()))
+            o.writeframes(b"\0" * int(params.framerate * 0.3) * params.sampwidth * params.nchannels)
+            text.append(f"<|speaker:{i}|>{v['text']}")
+    return out.getvalue(), " ".join(text)
 
 
-def main(markup_path, out_path):
-    m = json.load(open(markup_path))
-    segs = m["segments"]
-    work = os.path.splitext(out_path)[0] + "-parts"
-    os.makedirs(work, exist_ok=True)
+def voice_of(name, voices):
+    v = voices.get(name) or voices["*"]
+    return v["wav"]
 
-    count = {}
+
+def parts_of(segs, voices):
+    parts, cur = [], []
     for s in segs:
-        count[s["speaker"]] = count.get(s["speaker"], 0) + 1
-    order = [NARRATOR] + sorted((k for k in count if k != NARRATOR), key=lambda k: -count[k])
-    ids = {name: min(i, 15) for i, name in enumerate(order)}
-    print("voices:", {n: ids[n] for n in order}, file=sys.stderr)
-
-    # casting: one line per main voice, the clip every part is cloned from (llama-tts keeps 30 s of it)
-    cast = []
-    for name in order[:CAST_VOICES]:
-        lines = sorted((s for s in segs if s["speaker"] == name and len(s["text"]) >= 15),
-                       key=lambda s: abs(len(s["text"]) - 45))
-        if lines and sum(len(c["text"]) for c in cast) + len(lines[0]["text"]) <= 330:
-            cast.append({"speaker": name, "text": lines[0]["text"]})
-    cast_wav = os.path.join(work, "cast.wav")
-    while True:
-        took = run(tagged(cast, ids), cast_wav, seed=1)
-        if took <= 29.5 or len(cast) <= 2:
-            break
-        cast.pop()
-    ref = (cast_wav, tagged(cast, ids))
-    print(f"cast: {len(cast)} voices, {took:.1f}s", file=sys.stderr)
-
-    chunks, cur = [], []
-    for s in segs:
-        if cur and sum(len(x["text"]) for x in cur) + len(s["text"]) > CHUNK_CHARS:
-            chunks.append(cur)
-            cur = []
+        if cur:
+            size = sum(len(x["text"]) for x in cur) + len(s["text"])
+            distinct = {voice_of(x["speaker"], voices) for x in cur + [s]}
+            if size > CHUNK_CHARS or len(distinct) > MAX_VOICES:
+                parts.append(cur)
+                cur = []
         cur.append(s)
     if cur:
-        chunks.append(cur)
+        parts.append(cur)
+    return parts
 
-    parts = []
-    for i, chunk in enumerate(chunks):
-        expect = sum(len(s["text"]) for s in chunk) / CHARS_PER_SECOND
-        out = os.path.join(work, f"part{i:03d}.wav")
+
+def main(markup_path, voices_path, out_path, server="http://127.0.0.1:4700"):
+    segs = json.load(open(markup_path))["segments"]
+    voices = json.load(open(voices_path))
+    base = os.path.dirname(os.path.abspath(voices_path))
+    for v in voices.values():
+        v["wav"] = os.path.join(base, v["wav"])
+
+    audio = []
+    parts = parts_of(segs, voices)
+    for n, part in enumerate(parts):
+        # speakers that share a voice sample share a tag
+        order = []
+        for s in part:
+            if voice_of(s["speaker"], voices) not in [voice_of(o, voices) for o in order]:
+                order.append(s["speaker"])
+        tag = {s["speaker"]: next(i for i, o in enumerate(order) if voice_of(o, voices) == voice_of(s["speaker"], voices)) for s in part}
+        ref_wav, ref_text = reference(order, voices)
+        text = " ".join(f"<|speaker:{tag[s['speaker']]}|>{s['text']}" for s in part)
+        expect = sum(len(s["text"]) for s in part) / CHARS_PER_SECOND
         for seed in (1, 2, 3):
-            took = run(tagged(chunk, ids), out, seed, ref)
+            data = tts(server, text, ref_wav, ref_text, seed)
+            took = seconds(data)
             if 0.5 * expect <= took <= 2 * expect:
                 break
-            print(f"part {i}: {took:.0f}s for ~{expect:.0f}s expected, seed {seed}; again", file=sys.stderr)
-        parts.append(out)
-        print(f"part {i + 1}/{len(chunks)}: {took:.0f}s", file=sys.stderr)
+            print(f"part {n}: {took:.0f}s for ~{expect:.0f}s expected, seed {seed}; again", file=sys.stderr)
+        audio.append(data)
+        print(f"part {n + 1}/{len(parts)}: {took:.0f}s, voices {order}", file=sys.stderr)
 
-    with wave.open(parts[0]) as w:
+    with wave.open(io.BytesIO(audio[0])) as w:
         params = w.getparams()
     pause = b"\0" * int(params.framerate * 0.4) * params.sampwidth * params.nchannels
     with wave.open(out_path, "wb") as out:
         out.setparams(params)
-        for p in parts:
-            with wave.open(p) as w:
+        for data in audio:
+            with wave.open(io.BytesIO(data)) as w:
                 out.writeframes(w.readframes(w.getnframes()))
             out.writeframes(pause)
-    print(f"{out_path}: {seconds(out_path) / 60:.1f} min", file=sys.stderr)
+    with wave.open(out_path) as w:
+        print(f"{out_path}: {w.getnframes() / w.getframerate() / 60:.1f} min", file=sys.stderr)
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:5])

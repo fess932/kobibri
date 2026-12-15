@@ -23,8 +23,9 @@ Into `~/models/tts`:
 ```
 python3 markup.py chapter.json glossary.json markup.json
 sudo systemctl stop llama-cpp
-python3 voice.py markup.json chapter.wav
-sudo systemctl start llama-cpp
+llama-server -m drama-3-Q4_K_M.gguf -mm mmproj-drama-3-enc-BF16.gguf -ngl 99 --n-cpu-moe 26 -c 4096 --port 4700 &
+python3 voice.py markup.json voices.json chapter.wav
+kill %1; sudo systemctl start llama-cpp
 ```
 
 - `chapter.json`: a chapter from the publish page (`chapters/N.json`).
@@ -46,19 +47,17 @@ Uses Gemma on `127.0.0.1:1234`, the same one translation uses.
 
 Needs the GPU to itself.
 
-1. Makes a cast clip: one line per main voice, at most 30 s.
-2. Reads the chapter in parts of about 900 characters. Every part takes the cast clip as its
-   voice reference.
-3. Joins the parts.
+1. `voices.json` maps each speaker to a sample from the Drama voice bank and that sample's text.
+2. Reads the chapter through `/tts` in parts of about 900 characters, with three voices at most per
+   part.
+3. Every part's reference is the samples of its own speakers.
+4. Joins the parts.
 
 ## Measured (2026-12-15, RTX 4080 16 GB)
 
-- `--n-cpu-moe 22` is the most that fits with the encoder mmproj. Speed is about 1.6× real time:
-  chapter 1 gave 23.5 min of audio in 15 min.
+- `llama-tts` fits `--n-cpu-moe 22` with the encoder mmproj. `llama-server` needs 26.
+- Chapter 1 gave 19 min of audio in 11 min.
 - Without `-n` the audio stops at about 23 s.
 - One generation holds 4096 positions: reference, text and audio together.
 
-## Not done yet
-
-- The cast is made per chapter, so voices change between chapters. The plan is a clip per
-  character, kept per book, with each part's reference assembled from its speakers.
+See PLAN.md for what is not done yet.
