@@ -44,6 +44,7 @@ type PublishedChapter struct {
 	Title  string
 	Done   bool
 	Queued bool
+	Made   source.Made
 }
 
 type publishing struct {
@@ -106,11 +107,12 @@ func (im *Importer) Publication(ctx context.Context, bookID string) (*Publicatio
 	}
 	for _, ch := range st.Chapters {
 		queued := p.ts.IsQueued(p.remoteID, p.editionID, ch.Info())
+		made, _ := p.ts.MadeBy(p.remoteID, p.editionID, ch.Info())
 		if queued {
 			pub.Queued++
 		}
 		pub.Chapters = append(pub.Chapters, PublishedChapter{
-			Index: ch.Index, Volume: ch.Volume, Number: ch.Number, Name: ch.Name, Title: ch.Title(), Done: ch.Done, Queued: queued,
+			Index: ch.Index, Volume: ch.Volume, Number: ch.Number, Name: ch.Name, Title: ch.Title(), Done: ch.Done, Queued: queued, Made: made,
 		})
 	}
 	return pub, nil
