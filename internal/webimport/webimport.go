@@ -134,6 +134,7 @@ func New(opts Options) (*Importer, error) {
 		im.model = llm.NewPool(llm.SplitURLs(opts.TranslateURL), opts.TranslateModel)
 		tr := translate.New(im.model)
 		tr.Progress = im.onStep
+		tr.Log = im.logTranslator
 		im.translated = source.Wrap(im.foreign, filepath.Join(opts.Root, "translations"), tr)
 		im.translated.Model = opts.TranslateModel
 	}

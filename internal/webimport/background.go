@@ -99,6 +99,15 @@ func (r *runner) progress(url, editionID string, e job.Event) {
 	}
 }
 
+func (r *runner) peek(k string) Status {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if st := r.running[k]; st != nil {
+		return *st
+	}
+	return Status{}
+}
+
 func (r *runner) update(k string, fn func(*Status)) {
 	if k == "" {
 		return

@@ -353,6 +353,14 @@ func (im *Importer) translateRound(ctx context.Context) (progressed, stuck bool)
 	return false, stuck
 }
 
+func (im *Importer) logTranslator(format string, args ...any) {
+	im.stepMu.Lock()
+	k := im.stepKey
+	im.stepMu.Unlock()
+	st := im.runner.peek(k)
+	slog.Info("translator: "+fmt.Sprintf(format, args...), "book", st.Title, "chapter", st.Chapter)
+}
+
 func (im *Importer) onStep(s translate.Step) {
 	im.stepMu.Lock()
 	k := im.stepKey
