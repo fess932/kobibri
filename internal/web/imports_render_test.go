@@ -35,14 +35,18 @@ func TestImportsPageShowsTranslationAsItGoes(t *testing.T) {
 		}},
 	}
 	var b strings.Builder
-	if err := tmpl.ExecuteTemplate(&b, "imports.gohtml", page{Lang: LangRU, Data: data, User: &store.User{IsAdmin: true}}); err != nil {
+	voicing := &webimport.VoiceProgress{BookID: "b1", Title: "Флоридский мужик", Chapter: 12, Voiced: 11, Chapters: 220,
+		Phase: "voicing", Part: 3, Parts: 9, Since: time.Now(), PerChapter: 14 * time.Minute}
+	work := &inWork{Running: data.Running, Voicing: voicing}
+	if err := tmpl.ExecuteTemplate(&b, "imports.gohtml", page{Lang: LangRU, Nav: "imports", Data: data, User: &store.User{IsAdmin: true}, InWork: work}); err != nil {
 		t.Fatal(err)
 	}
 	html := b.String()
 	for _, want := range []string{
 		"глава 2 / 220", "перевожу", "кусок 2 / 3", "попытка 2", "47 с",
 		"переведено 1 / 220 (0%)", "≈ 2 мин на главу", "до конца ≈ 7 ч 54 мин",
-		"Сайт не пустил браузер", "с главы 50", "Главы…", "/imports/b1/range", "5 мин назад",
+		"Сайт не пустил браузер", "с главы 50",
+		"глава 12", "озвучиваю", "кусок 3 / 9", "озвучено 11 / 220 (5%)", "≈ 14 мин на главу", "/imports/b1/publish", "Главы…", "/imports/b1/range", "5 мин назад",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("page lacks %q", want)
@@ -59,6 +63,9 @@ func TestImportsPageShowsTranslationAsItGoes(t *testing.T) {
 		if !strings.Contains(html, want) {
 			t.Errorf("the imports block does not follow its events: lacks %s", want)
 		}
+	}
+	if strings.Index(html, `id="in-work"`) > strings.Index(html, `class="subnav"`) {
+		t.Error("the in-progress block is not above the tabs")
 	}
 	if !seen["imports-live"] || !strings.Contains(html, `id="imp-0-actions" hx-morph-skip`) {
 		t.Error("the live block or the frozen row actions are missing")
@@ -118,13 +125,24 @@ func TestThePublishPageRenders(t *testing.T) {
 	}
 }
 
+func TestNothingInWorkShowsNoCard(t *testing.T) {
+	tmpl := mustTemplates(t)
+	var b strings.Builder
+	if err := tmpl.ExecuteTemplate(&b, "in-work", page{Lang: LangRU, InWork: &inWork{}}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(b.String(), "<section") || !strings.Contains(b.String(), `id="in-work"`) {
+		t.Errorf("an idle in-work block:\n%s", b.String())
+	}
+}
+
 func TestARetranslationSaysSoInsteadOfDownloading(t *testing.T) {
 	tmpl := mustTemplates(t)
 	var b strings.Builder
-	data := importsData{Enabled: true, Busy: true, Running: []webimport.Status{{
+	work := &inWork{Running: []webimport.Status{{
 		URL: "https://example.test/x", Title: "Книга", Phase: "save", Chapter: 1, Chapters: 220, Translated: 220, Again: 175,
 	}}}
-	if err := tmpl.ExecuteTemplate(&b, "imports-live", page{Lang: LangRU, Data: data}); err != nil {
+	if err := tmpl.ExecuteTemplate(&b, "in-work", page{Lang: LangRU, InWork: work}); err != nil {
 		t.Fatal(err)
 	}
 	html := b.String()

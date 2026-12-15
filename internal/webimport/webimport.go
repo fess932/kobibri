@@ -153,7 +153,7 @@ func New(opts Options) (*Importer, error) {
 		}
 	}
 	im.library = &audiobook.Library{Root: filepath.Join(opts.Root, "audio")}
-	im.voice.making, im.voice.failed = map[string]bool{}, map[string]string{}
+	im.voice.making, im.voice.failed, im.voice.took = map[string]bool{}, map[string]string{}, map[string]time.Duration{}
 	im.rebuildRegistry()
 	// A token stored earlier has to be in place before the first lookup: without
 	// it, a title that needs one answers 404 and looks like a bad link.

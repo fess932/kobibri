@@ -10,8 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -32,11 +30,51 @@ var (
 )
 
 type voicing struct {
-	mu        sync.Mutex
-	making    map[string]bool
-	failed    map[string]string
-	failedAt  time.Time
-	chapterOn string
+	mu       sync.Mutex
+	making   map[string]bool
+	failed   map[string]string
+	failedAt time.Time
+	now      *VoiceProgress
+	took     map[string]time.Duration
+}
+
+type VoiceProgress struct {
+	BookID     string
+	Title      string
+	Chapter    int
+	Voiced     int
+	Chapters   int
+	Phase      string
+	Part       int
+	Parts      int
+	Since      time.Time
+	PerChapter time.Duration
+}
+
+func (v VoiceProgress) VoicedPercent() int {
+	if v.Chapters == 0 {
+		return 0
+	}
+	return v.Voiced * 100 / v.Chapters
+}
+
+func (im *Importer) Voicing() *VoiceProgress {
+	im.voice.mu.Lock()
+	defer im.voice.mu.Unlock()
+	if im.voice.now == nil {
+		return nil
+	}
+	v := *im.voice.now
+	return &v
+}
+
+func (im *Importer) setVoicing(update func(v *VoiceProgress)) {
+	im.voice.mu.Lock()
+	if im.voice.now != nil {
+		update(im.voice.now)
+	}
+	im.voice.mu.Unlock()
+	im.events.Publish(events.Imports)
 }
 
 type VoiceState struct {
@@ -73,10 +111,10 @@ func (im *Importer) VoiceState(ctx context.Context, bookID string) (VoiceState, 
 	st.Candidates = im.library.Candidates(bookID)
 	im.voice.mu.Lock()
 	st.Making, st.Failed = im.voice.making[bookID], im.voice.failed[bookID]
-	if book, index, ok := strings.Cut(im.voice.chapterOn, "#"); ok {
-		st.Chapter = im.voice.chapterOn
-		if book == bookID {
-			st.Now, _ = strconv.Atoi(index)
+	if now := im.voice.now; now != nil {
+		st.Chapter = fmt.Sprintf("%s · %d", now.Title, now.Chapter)
+		if now.BookID == bookID {
+			st.Now = now.Chapter
 		}
 	}
 	im.voice.mu.Unlock()
@@ -298,8 +336,15 @@ func (im *Importer) voiceNext(ctx context.Context, bookID, voiceID string, asked
 		return false, err
 	}
 	var todo []int
+	translated, voicedCount := 0, 0
 	for _, ch := range p.job.State().Chapters {
 		_, voiced := im.library.ChapterAudio(bookID, ch.Index)
+		if ch.Done {
+			translated++
+			if voiced {
+				voicedCount++
+			}
+		}
 		if asked != nil && slices.Contains(asked, ch.Index) && voiced {
 			im.library.Unwant(bookID, ch.Index)
 		}
@@ -312,10 +357,28 @@ func (im *Importer) voiceNext(ctx context.Context, bookID, voiceID string, asked
 	}
 	im.translating.Lock()
 	defer im.translating.Unlock()
+	var title string
+	_ = im.store.Reader().QueryRowContext(ctx, `select title from source_books where book_id = ?`, bookID).Scan(&title)
+	im.voice.mu.Lock()
+	im.voice.now = &VoiceProgress{BookID: bookID, Title: title, Chapter: todo[0], Voiced: voicedCount,
+		Chapters: translated, Since: time.Now(), PerChapter: im.voice.took[bookID]}
+	im.voice.mu.Unlock()
+	defer func() {
+		im.voice.mu.Lock()
+		im.voice.now = nil
+		im.voice.mu.Unlock()
+		im.events.Publish(events.Imports)
+	}()
+	var unmarked []int
 	for _, index := range todo[:min(markupAhead, len(todo))] {
-		if _, err := os.Stat(im.library.ChapterBase(bookID, index) + ".json"); err == nil {
-			continue
+		if _, err := os.Stat(im.library.ChapterBase(bookID, index) + ".json"); err != nil {
+			unmarked = append(unmarked, index)
 		}
+	}
+	for i, index := range unmarked {
+		im.setVoicing(func(v *VoiceProgress) {
+			v.Phase, v.Chapter, v.Part, v.Parts, v.Since = "markup", index, i+1, len(unmarked), time.Now()
+		})
 		if err := im.markChapter(ctx, p, bookID, index); err != nil {
 			return false, err
 		}
@@ -333,19 +396,19 @@ func (im *Importer) voiceNext(ctx context.Context, bookID, voiceID string, asked
 	if err != nil {
 		return false, err
 	}
-	im.voice.mu.Lock()
-	im.voice.chapterOn = fmt.Sprintf("%s#%d", bookID, index)
-	im.voice.mu.Unlock()
-	im.events.Publish(events.Imports)
+	im.setVoicing(func(v *VoiceProgress) {
+		v.Phase, v.Chapter, v.Part, v.Parts, v.Since = "voicing", index, 0, 0, time.Now()
+	})
 	defer func() {
 		im.voice.mu.Lock()
-		im.voice.chapterOn = ""
 		delete(im.voice.failed, bookID)
 		im.voice.mu.Unlock()
 		im.events.Publish(events.Imports)
 	}()
 	began := time.Now()
-	wav, err := im.tts.Chapter(ctx, segs, ref, refText)
+	wav, err := im.tts.Chapter(ctx, segs, ref, refText, func(part, parts int) {
+		im.setVoicing(func(v *VoiceProgress) { v.Part, v.Parts = part, parts })
+	})
 	if err != nil {
 		return false, err
 	}
@@ -354,6 +417,9 @@ func (im *Importer) voiceNext(ctx context.Context, bookID, voiceID string, asked
 		return false, err
 	}
 	im.library.Unwant(bookID, index)
+	im.voice.mu.Lock()
+	im.voice.took[bookID] = time.Since(began)
+	im.voice.mu.Unlock()
 	d, _ := audiobook.Duration(wav)
 	slog.Info("voiced a chapter", "book", bookID, "chapter", index, "audio", d.Round(time.Second), "took", time.Since(began).Round(time.Second), "file", filepath.Base(out))
 	return true, nil

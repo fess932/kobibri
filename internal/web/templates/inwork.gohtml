@@ -1,0 +1,59 @@
+{{define "in-work"}}
+<div id="in-work" hx-get="/imports/in-work" hx-trigger="imports from:body" hx-select="#in-work" hx-swap="outerMorph">
+{{$L := .Lang}}
+{{with .InWork}}
+{{if or .Running .Voicing}}
+<section class="card">
+  <div class="card-head"><div><h2>{{t $L "imports.inProgress"}}</h2></div></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{t $L "th.book"}}</th><th>{{t $L "imports.progress"}}</th><th></th></tr></thead>
+      <tbody>
+        {{range .Running}}
+        <tr>
+          <td>
+            {{if .Title}}<div><strong>{{.Title}}</strong></div>{{end}}
+            <div class="mono hint">{{.URL}}</div>
+          </td>
+          <td>
+            {{if .Phase}}
+            <div><strong>{{t $L (msg "imports.chapterOf" (printf "%d / %d" .Chapter .Chapters))}}</strong> · {{t $L (printf "imports.stage.%s" .Phase)}}{{if .Pieces}} · {{t $L (msg "imports.piece" (printf "%d / %d" .Piece .Pieces))}}{{end}}{{if gt .Attempt 1}} · {{t $L (msg "imports.attempt" (printf "%d" .Attempt))}}{{end}} · {{since $L .PhaseSince}}</div>
+            <progress class="import-progress" max="{{.Chapters}}" value="{{.Translated}}"></progress>
+            <div class="hint">{{if .Again}}{{t $L (msg "imports.againQueued" (printf "%d" .Again))}} · {{end}}{{t $L (msg "imports.translated" (printf "%d / %d (%d%%)" .Translated .Chapters .TranslatedPercent))}}{{if .PerChapter}} · {{t $L (msg "imports.perChapter" (dur $L .PerChapter))}} · {{t $L (msg "imports.remaining" (dur $L .Remaining))}}{{end}}</div>
+            {{else if .Total}}
+            <progress class="import-progress" max="{{.Total}}" value="{{.Done}}"></progress>
+            <div class="hint">{{.Done}} / {{.Total}} ({{.Percent}}%){{if .ETA}} · {{t $L (msg "imports.remaining" (dur $L .ETA))}}{{end}}</div>
+            {{else}}<span class="hint">{{t $L "imports.starting"}}</span>{{end}}
+          </td>
+          <td>
+            {{if .Pausing}}<span class="pill pill-warn">{{t $L "imports.pausing"}}</span>{{end}}
+            {{if .ErrKind}}<span class="pill pill-bad">{{t $L (printf "imports.err.%s" .ErrKind)}}</span>
+            {{else if .Err}}<span class="pill pill-bad">{{.Err}}</span>
+            {{else if .Finished}}<span class="pill pill-ok">{{t $L "pill.done"}}</span>
+            {{else if .Again}}<span class="pill pill-accent">{{t $L "imports.translatingAgain"}}</span>
+            {{else if .Phase}}<span class="pill pill-accent">{{t $L "imports.translatingNow"}}</span>
+            {{else}}<span class="pill pill-accent">{{t $L "imports.downloading"}}</span>{{end}}
+          </td>
+        </tr>
+        {{end}}
+        {{with .Voicing}}
+        <tr>
+          <td>
+            <div><strong>{{if .BookID}}<a href="/imports/{{.BookID}}/publish">{{.Title}}</a>{{else}}{{.Title}}{{end}}</strong></div>
+          </td>
+          <td>
+            <div><strong>{{t $L (msg "imports.chapterOf" (printf "%d" .Chapter))}}</strong>{{with .Phase}} · {{t $L (printf "voice.stage.%s" .)}}{{end}}{{if .Parts}} · {{t $L (msg "imports.piece" (printf "%d / %d" .Part .Parts))}}{{end}} · {{since $L .Since}}</div>
+            <progress class="import-progress" max="{{.Chapters}}" value="{{.Voiced}}"></progress>
+            <div class="hint">{{t $L (msg "voice.voicedOf" (printf "%d / %d (%d%%)" .Voiced .Chapters .VoicedPercent))}}{{if .PerChapter}} · {{t $L (msg "imports.perChapter" (dur $L .PerChapter))}}{{end}}</div>
+          </td>
+          <td><span class="pill pill-accent">{{t $L "voice.voicingNow"}}</span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}
+{{end}}
+</div>
+{{end}}

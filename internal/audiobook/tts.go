@@ -78,7 +78,7 @@ func (t *TTS) Voice(ctx context.Context, sample string, seed int) ([]byte, error
 	return t.Say(ctx, sample, seed, 900, nil, "")
 }
 
-func (t *TTS) Chapter(ctx context.Context, segs []Segment, ref []byte, refText string) ([]byte, error) {
+func (t *TTS) Chapter(ctx context.Context, segs []Segment, ref []byte, refText string, onPart func(part, parts int)) ([]byte, error) {
 	var parts [][]Segment
 	var cur []Segment
 	size := 0
@@ -96,6 +96,9 @@ func (t *TTS) Chapter(ctx context.Context, segs []Segment, ref []byte, refText s
 	tags := Tags(refText)
 	var audio [][]byte
 	for n, part := range parts {
+		if onPart != nil {
+			onPart(n+1, len(parts))
+		}
 		var b strings.Builder
 		chars := 0
 		for i, s := range part {

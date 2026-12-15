@@ -69,6 +69,7 @@
       <a href="/series" {{if eq .Nav "series"}}aria-current="page"{{end}}>{{t .Lang "nav.series"}}</a>
     </nav>
     {{end}}
+    {{if .InWork}}{{template "in-work" .}}{{end}}
     {{if incomingNav .Nav}}
     <nav class="subnav" aria-label="{{t .Lang "nav.incoming"}}">
       <a href="/imports" {{if eq .Nav "imports"}}aria-current="page"{{end}}>{{t .Lang "incoming.translating"}}</a>

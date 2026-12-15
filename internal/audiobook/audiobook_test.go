@@ -175,7 +175,7 @@ func TestChapterSendsReferenceAndMapsMissingTags(t *testing.T) {
 	}))
 	defer srv.Close()
 	tts := &TTS{URL: srv.URL, Model: "drama"}
-	out, err := tts.Chapter(context.Background(), []Segment{{0, "Он вошёл."}, {2, "Кто здесь?"}}, wav(3), "<|speaker:0|>Раз. <|speaker:1|>Два.")
+	out, err := tts.Chapter(context.Background(), []Segment{{0, "Он вошёл."}, {2, "Кто здесь?"}}, wav(3), "<|speaker:0|>Раз. <|speaker:1|>Два.", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

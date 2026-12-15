@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -314,6 +315,42 @@ func (s *Server) fillLiveImports(ctx context.Context, data *importsData) {
 	}
 	if history, err := s.imports.Events(ctx, importHistoryShown); err == nil {
 		data.History = history
+	}
+}
+
+type inWork struct {
+	Running []webimport.Status
+	Voicing *webimport.VoiceProgress
+}
+
+func (s *Server) inWork(ctx context.Context) *inWork {
+	w := &inWork{Running: s.imports.Running(), Voicing: s.imports.Voicing()}
+	if imported, err := s.imports.List(ctx); err == nil {
+		tracked := map[string]webimport.Imported{}
+		for _, it := range imported {
+			tracked[it.URL+"#"+it.EditionID] = it
+		}
+		for i, st := range w.Running {
+			it := tracked[st.URL+"#"+st.EditionID]
+			if st.Title == "" {
+				w.Running[i].Title = it.Title
+			}
+			w.Running[i].Pausing = it.Paused
+		}
+	}
+	return w
+}
+
+func (s *Server) handleInWork(w http.ResponseWriter, r *http.Request) {
+	if s.imports == nil {
+		http.NotFound(w, r)
+		return
+	}
+	p := s.pageFor(r, "in-work", page{})
+	p.InWork = s.inWork(r.Context())
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.templates.ExecuteTemplate(w, "in-work", p); err != nil {
+		slog.Error("rendering the in-work block", "err", err)
 	}
 }
 

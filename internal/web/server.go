@@ -189,6 +189,7 @@ func (s *Server) Mount() http.Handler {
 	mux.HandleFunc("GET /imports/{id}/publish/{pass}/chapters.json", s.handleSiteChapters)
 	mux.HandleFunc("GET /imports/{id}/publish/{pass}/chapters/{file}", s.handleSiteChapter)
 	mux.HandleFunc("POST /imports/{id}/chapters/{index}/retranslate", s.requireLogin(s.emits(s.handleRetranslate, events.Imports)))
+	mux.HandleFunc("GET /imports/in-work", s.requireLogin(s.handleInWork))
 	mux.HandleFunc("GET /imports/{id}/audio/{index}", s.requireLogin(s.handleChapterAudio))
 	mux.HandleFunc("POST /imports/{id}/chapters/{index}/voice", s.requireLogin(s.emits(s.handleVoiceChapter, events.Imports)))
 	mux.HandleFunc("POST /imports/{id}/voice/make", s.requireLogin(s.emits(s.handleVoiceMake, events.Imports)))
@@ -231,6 +232,8 @@ type page struct {
 
 	LiveURL     string
 	LiveTrigger string
+
+	InWork *inWork
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p page) {
@@ -258,6 +261,9 @@ func (s *Server) pageFor(r *http.Request, name string, p page) page {
 		p.Error = T(p.Lang, r.URL.Query().Get("err"))
 	}
 	p.BaseURL = s.publicBase(r)
+	if incomingNav(p.Nav) && s.imports != nil {
+		p.InWork = s.inWork(r.Context())
+	}
 	if topics := pageTopics[name]; len(topics) > 0 && r.Method == http.MethodGet {
 		q := r.URL.Query()
 		q.Del("ok")
@@ -269,6 +275,10 @@ func (s *Server) pageFor(r *http.Request, name string, p page) page {
 		p.LiveTrigger = listensTo(topics)
 	}
 	return p
+}
+
+func incomingNav(nav string) bool {
+	return nav == "uploads" || nav == "sources" || strings.HasPrefix(nav, "imports")
 }
 
 // publicBase is the URL a device should be pointed at.
@@ -343,18 +353,16 @@ func templateFuncs() template.FuncMap {
 		"libraryNav": func(nav string) bool {
 			return nav == "dashboard" || nav == "library" || nav == "series"
 		},
-		"incomingNav": func(nav string) bool {
-			return nav == "uploads" || nav == "sources" || strings.HasPrefix(nav, "imports")
-		},
-		"hm":        humanMinutes,
-		"rate":      func(v float64) int { return int(v + 0.5) },
-		"date":      localDate,
-		"clock":     func(t time.Time) string { return t.Local().Format("15:04") },
-		"hour":      func(h int) string { return fmt.Sprintf("%02d", h) },
-		"share":     func(v float64) int { return int(v*100 + 0.5) },
-		"seriesOf":  formatSeries,
-		"hasPrefix": strings.HasPrefix,
-		"markdown":  renderProse,
+		"incomingNav": incomingNav,
+		"hm":          humanMinutes,
+		"rate":        func(v float64) int { return int(v + 0.5) },
+		"date":        localDate,
+		"clock":       func(t time.Time) string { return t.Local().Format("15:04") },
+		"hour":        func(h int) string { return fmt.Sprintf("%02d", h) },
+		"share":       func(v float64) int { return int(v*100 + 0.5) },
+		"seriesOf":    formatSeries,
+		"hasPrefix":   strings.HasPrefix,
+		"markdown":    renderProse,
 	}
 }
 

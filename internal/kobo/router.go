@@ -22,8 +22,8 @@ import (
 type Handler struct {
 	store  *store.Store
 	events *events.Bus
-	urls  httpx.URLBuilder
-	proxy *Proxy
+	urls   httpx.URLBuilder
+	proxy  *Proxy
 	// resources is the base map for /v1/initialization, kept on disk.
 	resources *resourceStore
 	// seen remembers which unimplemented endpoints have already been logged.

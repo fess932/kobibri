@@ -52,6 +52,9 @@ func TestVoicingRunsOnlyWhenSwitchedOnAndVoicesEveryTranslatedChapter(t *testing
 			t.Errorf("a chapter was voiced without the book's voice: %+v", req)
 		}
 		calls.Add(1)
+		if v := im.Voicing(); v == nil || v.Phase != "voicing" || v.Parts == 0 || v.Title == "" {
+			t.Errorf("progress while voicing: %+v", v)
+		}
 		_, _ = w.Write(silentWAV(float64(len([]rune(req.Input))) / 20))
 	}))
 	defer tts.Close()
@@ -107,6 +110,9 @@ func TestVoicingRunsOnlyWhenSwitchedOnAndVoicesEveryTranslatedChapter(t *testing
 	}
 	if rounds != 1 || !st.Voiced[1] || !st.Voiced[2] || !st.Voicing || st.Voice == nil || st.Voice.ID != id {
 		t.Errorf("after voicing: rounds %d, state %+v", rounds, st)
+	}
+	if im.Voicing() != nil {
+		t.Error("progress left behind after voicing")
 	}
 	if calls.Load() == 0 {
 		t.Error("the voice model was never asked")

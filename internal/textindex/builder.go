@@ -8,8 +8,8 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
-	"github.com/fess932/kobibri/internal/kepubconv"
 	"github.com/fess932/kobibri/internal/events"
+	"github.com/fess932/kobibri/internal/kepubconv"
 	"github.com/fess932/kobibri/internal/store"
 )
 
