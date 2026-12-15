@@ -31,7 +31,7 @@ user's own login. The site builds the request itself; nothing here guesses its A
 
 1. Get the chapters link. kobibri serves them itself, readable from ranobelib.me pages
    without signing in, behind the same pass the web reader uses (about a day, then a
-   fresh one). Open `https://books.feziv.com/imports/<book id>/publish` in the user's Chrome
+   fresh one; a server restart also changes it, the old link answers 404). Open `https://books.feziv.com/imports/<book id>/publish` in the user's Chrome
    (signed in there) and read it:
 
    ```js
