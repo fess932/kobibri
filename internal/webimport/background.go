@@ -33,6 +33,7 @@ type Status struct {
 	Chapter    int
 	Chapters   int
 	Translated int
+	Again      int
 	Piece      int
 	Pieces     int
 	Attempt    int

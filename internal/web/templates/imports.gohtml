@@ -168,7 +168,7 @@
             {{if .Phase}}
             <div><strong>{{t $L (msg "imports.chapterOf" (printf "%d / %d" .Chapter .Chapters))}}</strong> · {{t $L (printf "imports.stage.%s" .Phase)}}{{if .Pieces}} · {{t $L (msg "imports.piece" (printf "%d / %d" .Piece .Pieces))}}{{end}}{{if gt .Attempt 1}} · {{t $L (msg "imports.attempt" (printf "%d" .Attempt))}}{{end}} · {{since $L .PhaseSince}}</div>
             <progress class="import-progress" max="{{.Chapters}}" value="{{.Translated}}"></progress>
-            <div class="hint">{{t $L (msg "imports.translated" (printf "%d / %d (%d%%)" .Translated .Chapters .TranslatedPercent))}}{{if .PerChapter}} · {{t $L (msg "imports.perChapter" (dur $L .PerChapter))}} · {{t $L (msg "imports.remaining" (dur $L .Remaining))}}{{end}}</div>
+            <div class="hint">{{if .Again}}{{t $L (msg "imports.againQueued" (printf "%d" .Again))}} · {{end}}{{t $L (msg "imports.translated" (printf "%d / %d (%d%%)" .Translated .Chapters .TranslatedPercent))}}{{if .PerChapter}} · {{t $L (msg "imports.perChapter" (dur $L .PerChapter))}} · {{t $L (msg "imports.remaining" (dur $L .Remaining))}}{{end}}</div>
             {{else if .Total}}
             <progress class="import-progress" max="{{.Total}}" value="{{.Done}}"></progress>
             <div class="hint">{{.Done}} / {{.Total}} ({{.Percent}}%){{if .ETA}} · {{t $L (msg "imports.remaining" (dur $L .ETA))}}{{end}}</div>
@@ -179,6 +179,8 @@
             {{if .ErrKind}}<span class="pill pill-bad">{{t $L (printf "imports.err.%s" .ErrKind)}}</span>
             {{else if .Err}}<span class="pill pill-bad">{{.Err}}</span>
             {{else if .Finished}}<span class="pill pill-ok">{{t $L "pill.done"}}</span>
+            {{else if .Again}}<span class="pill pill-accent">{{t $L "imports.translatingAgain"}}</span>
+            {{else if .Phase}}<span class="pill pill-accent">{{t $L "imports.translatingNow"}}</span>
             {{else}}<span class="pill pill-accent">{{t $L "imports.downloading"}}</span>{{end}}
           </td>
         </tr>
@@ -209,7 +211,7 @@
             {{if .LastError}}<div><span class="pill pill-warn">{{.LastError}}</span></div>{{end}}
           </td>
           <td class="num">{{.ChaptersDone}} / {{.ChaptersTotal}}
-            {{with .Translation}}<div class="hint">{{t $L (msg "imports.translated" (printf "%d / %d" .Translated .Total))}}</div>{{end}}
+            {{with .Translation}}<div class="hint">{{t $L (msg "imports.translated" (printf "%d / %d" .Translated .Total))}}</div>{{if .Queued}}<div class="hint">{{t $L (msg "imports.againQueued" (printf "%d" .Queued))}}</div>{{end}}{{end}}
             <div class="hint">{{if .ToChapter}}{{t $L (msg "imports.rangeSpan" (printf "%d–%d" (or .FromChapter 1) .ToChapter))}}{{else if .FromChapter}}{{t $L (msg "imports.rangeFrom" (printf "%d" .FromChapter))}}{{else}}{{t $L "imports.rangeAll"}}{{end}}</div></td>
           <td class="mono">{{.URL}}</td>
           <td>{{ago $L .UpdatedAt}}</td>

@@ -139,6 +139,7 @@ func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteI
 	im.runner.update(opts.statusKey, func(st *Status) {
 		st.Phase, st.PhaseSince = "model", time.Now()
 		st.Chapter, st.Chapters, st.Translated = p.Next, p.Total, p.Translated
+		st.Again = p.Queued
 		st.PerChapter = per
 	})
 	began := time.Now()
@@ -176,7 +177,7 @@ func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteI
 	}
 	per = im.translator.took(time.Since(began))
 	if again {
-		im.runner.update(opts.statusKey, func(st *Status) { st.PerChapter = per })
+		im.runner.update(opts.statusKey, func(st *Status) { st.PerChapter, st.Again = per, p.Queued-1 })
 		slog.Info("translated a chapter again", "book", remoteID, "chapter", ci.Index, "queued", p.Queued-1)
 		return ci, nil
 	}

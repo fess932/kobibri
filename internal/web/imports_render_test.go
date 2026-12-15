@@ -117,3 +117,18 @@ func TestThePublishPageRenders(t *testing.T) {
 		t.Errorf("info.txt:\n%s", data.Info)
 	}
 }
+
+func TestARetranslationSaysSoInsteadOfDownloading(t *testing.T) {
+	tmpl := mustTemplates(t)
+	var b strings.Builder
+	data := importsData{Enabled: true, Busy: true, Running: []webimport.Status{{
+		URL: "https://example.test/x", Title: "Книга", Phase: "save", Chapter: 1, Chapters: 220, Translated: 220, Again: 175,
+	}}}
+	if err := tmpl.ExecuteTemplate(&b, "imports-live", page{Lang: LangRU, Data: data}); err != nil {
+		t.Fatal(err)
+	}
+	html := b.String()
+	if !strings.Contains(html, "заново в очереди: 175") || !strings.Contains(html, "Переводится заново") || strings.Contains(html, ">Скачивается<") {
+		t.Errorf("a retranslation is shown as:\n%s", html)
+	}
+}
