@@ -47,8 +47,11 @@ def fetch(book, lo, hi, out):
         problems = [w for w in STALE_FORMS if w in text or w in rec.get("name", "")]
         if f"chapter-{n}.json.redo" in queued:
             problems.append("queued for retranslation")
-        item = {"number": rec.get("number") or str(n), "volume": rec.get("volume") or "1",
-                "name": rec.get("name", ""), "paragraphs": len(rec["paragraphs"]), "problems": problems}
+        number = rec.get("number") or str(n)
+        name = rec.get("name", "").strip()
+        title = f"Глава {number}. {name}" if name else f"Глава {number}"
+        item = {"number": number, "volume": rec.get("volume") or "1",
+                "name": title, "paragraphs": len(rec["paragraphs"]), "problems": problems}
         json.dump({**item, "doc": doc(rec["paragraphs"])}, open(os.path.join(out, f"{n}.json"), "w"), ensure_ascii=False)
         index.append(item)
     json.dump(index, open(os.path.join(out, "index.json"), "w"), ensure_ascii=False, indent=1)

@@ -20,7 +20,9 @@ user's own login. The site builds the request itself; nothing here guesses its A
   form from `STALE_FORMS` (a glossary form since replaced, the chapter waits for its
   retranslation) or a pending `.redo` marker. Upload only chapters marked `ok`.
 - **Skip numbers already on the site.** Check the site's list first (step 3).
-- The chapter title goes in without "Глава N": the number has its own field.
+- The title field gets the full heading, `Глава N. Название` (chapter 1 was entered so by
+  hand). The owner does not trust how the site displays the number field, so the number
+  stays in the title even though it also has its own field. `chapters.py` builds it.
 - A new chapter shows "На модерации" on the site. That is normal.
 
 ## Steps
