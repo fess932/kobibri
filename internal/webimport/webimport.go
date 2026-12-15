@@ -88,6 +88,7 @@ type Importer struct {
 	translator translatorState
 	stepMu     sync.Mutex
 	stepKey    string
+	stepBook   string
 	events     *events.Bus
 	wake       chan struct{}
 	challenged chan struct{}

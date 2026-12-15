@@ -147,11 +147,11 @@ func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteI
 	})
 	began := time.Now()
 	im.stepMu.Lock()
-	im.stepKey = opts.statusKey
+	im.stepKey, im.stepBook = opts.statusKey, remoteID
 	im.stepMu.Unlock()
 	defer func() {
 		im.stepMu.Lock()
-		im.stepKey = ""
+		im.stepKey, im.stepBook = "", ""
 		im.stepMu.Unlock()
 	}()
 	if err := im.model.Ping(ctx); err != nil {
@@ -355,10 +355,9 @@ func (im *Importer) translateRound(ctx context.Context) (progressed, stuck bool)
 
 func (im *Importer) logTranslator(format string, args ...any) {
 	im.stepMu.Lock()
-	k := im.stepKey
+	k, book := im.stepKey, im.stepBook
 	im.stepMu.Unlock()
-	st := im.runner.peek(k)
-	slog.Info("translator: "+fmt.Sprintf(format, args...), "book", st.Title, "chapter", st.Chapter)
+	slog.Info("translator: "+fmt.Sprintf(format, args...), "book", book, "chapter", im.runner.peek(k).Chapter)
 }
 
 func (im *Importer) onStep(s translate.Step) {
