@@ -225,9 +225,19 @@ func siteHeading(number, name string, index int) (string, string) {
 		number = strconv.Itoa(index)
 	}
 	if name = strings.TrimSpace(name); name != "" {
-		return number, "Глава " + number + ". " + name
+		return number, fitHeading("Глава " + number + ". " + name)
 	}
 	return number, "Глава " + number
+}
+
+const siteHeadingMax = 160
+
+func fitHeading(h string) string {
+	r := []rune(h)
+	if len(r) <= siteHeadingMax {
+		return h
+	}
+	return strings.TrimRight(string(r[:siteHeadingMax-1]), " ,.;:—-") + "…"
 }
 
 func volumeOrFirst(v string) string {

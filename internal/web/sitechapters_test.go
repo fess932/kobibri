@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -22,6 +23,9 @@ func TestEditorDocKeepsParagraphsAndLineBreaks(t *testing.T) {
 func TestSiteHeadingAlwaysNamesTheChapter(t *testing.T) {
 	if n, h := siteHeading("5", " Человек из Флориды ", 9); n != "5" || h != "Глава 5. Человек из Флориды" {
 		t.Fatalf("got %q %q", n, h)
+	}
+	if _, h := siteHeading("30", strings.Repeat("слово ", 40), 30); len([]rune(h)) > 160 || !strings.HasPrefix(h, "Глава 30. слово") || !strings.HasSuffix(h, "слово…") {
+		t.Errorf("a long heading is not cut to the site's 160 characters: %d %q", len([]rune(h)), h)
 	}
 	if n, h := siteHeading("", "", 7); n != "7" || h != "Глава 7" {
 		t.Fatalf("got %q %q", n, h)
