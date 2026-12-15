@@ -520,6 +520,7 @@ type Imported struct {
 	// changed: a serial is checked every few hours and updated every few weeks.
 	CheckedAt string
 	Paused    bool
+	Priority  int
 
 	Translation *source.Progress
 }
@@ -528,7 +529,7 @@ func (im *Importer) List(ctx context.Context) ([]Imported, error) {
 	rows, err := im.store.Reader().QueryContext(ctx, `
 		select coalesce(sb.book_id, ''), w.source_book_id, w.url, w.edition_id, w.provider,
 		       w.job_dir, sb.title, w.chapters_total, w.chapters_done, w.last_error,
-		       w.updated_at, w.checked_at, w.from_chapter, w.to_chapter, w.paused
+		       w.updated_at, w.checked_at, w.from_chapter, w.to_chapter, w.paused, w.priority
 		from web_imports w
 		join source_books sb on sb.id = w.source_book_id
 		order by w.updated_at desc`)
@@ -542,7 +543,7 @@ func (im *Importer) List(ctx context.Context) ([]Imported, error) {
 		var i Imported
 		if err := rows.Scan(&i.BookID, &i.SourceBookID, &i.URL, &i.EditionID, &i.Provider,
 			&i.JobDir, &i.Title, &i.ChaptersTotal, &i.ChaptersDone, &i.LastError,
-			&i.UpdatedAt, &i.CheckedAt, &i.FromChapter, &i.ToChapter, &i.Paused); err != nil {
+			&i.UpdatedAt, &i.CheckedAt, &i.FromChapter, &i.ToChapter, &i.Paused, &i.Priority); err != nil {
 			return nil, err
 		}
 		if p, ok := im.TranslationProgress(i.SourceBookID); ok {
@@ -688,8 +689,9 @@ func (im *Importer) record(ctx context.Context, sourceID int64, provider, remote
 			insert into web_imports (source_book_id, url, provider, remote_book_id,
 			                         edition_id, job_dir, chapters_total, chapters_done,
 			                         last_error, created_at, updated_at, checked_at,
-			                         from_chapter, to_chapter, build_sig)
-			values (?,?,?,?,?,?,?,?,'',?,?,?,?,?,?)
+			                         from_chapter, to_chapter, build_sig, priority)
+			values (?,?,?,?,?,?,?,?,'',?,?,?,?,?,?,
+			        (select coalesce(max(priority), 0) + 1 from web_imports))
 			on conflict(source_book_id) do update set
 				build_sig      = excluded.build_sig,
 				from_chapter   = excluded.from_chapter,

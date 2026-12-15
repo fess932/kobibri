@@ -236,3 +236,53 @@ func TestBookThatCannotBeReadIsRetriedSoon(t *testing.T) {
 		t.Fatalf("progressed %v, stuck %v: a book that could not be read waits the long idle", progressed, stuck)
 	}
 }
+
+func TestTheTopOfTheTranslationQueueGoesFirst(t *testing.T) {
+	ctx := context.Background()
+	src := &fakeSource{chapters: 4}
+	model := fakeModelServer(t)
+	im := newTranslatingImporter(t, src, model.URL)
+	first, err := im.Import(ctx, fakeURL, ImportOptions{EditionID: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := im.Import(ctx, "https://example.test/book/soak-2", ImportOptions{EditionID: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	translated := func() map[string]int {
+		out := map[string]int{}
+		list, _ := im.List(ctx)
+		for _, it := range list {
+			if it.Translation != nil {
+				out[it.BookID] = it.Translation.Translated
+			}
+		}
+		return out
+	}
+	if progressed, _ := im.translateRound(ctx); !progressed {
+		t.Fatal("nothing translated")
+	}
+	if got := translated(); got[first.BookID] != 2 || got[second.BookID] != 1 {
+		t.Fatalf("the first import is first in line: %v", got)
+	}
+	queue, err := im.TranslationQueue(ctx)
+	if err != nil || len(queue) != 2 || queue[0].BookID != first.BookID {
+		t.Fatalf("queue %+v, %v", queue, err)
+	}
+	if err := im.MoveTranslation(ctx, second.BookID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := im.MoveTranslation(ctx, second.BookID, true); err != nil {
+		t.Fatal("moving the top book up must do nothing:", err)
+	}
+	if queue, _ := im.TranslationQueue(ctx); queue[0].BookID != second.BookID || queue[1].BookID != first.BookID {
+		t.Fatalf("not moved: %+v", queue)
+	}
+	if progressed, _ := im.translateRound(ctx); !progressed {
+		t.Fatal("nothing translated")
+	}
+	if got := translated(); got[first.BookID] != 2 || got[second.BookID] != 2 {
+		t.Fatalf("the moved book did not go first: %v", got)
+	}
+}

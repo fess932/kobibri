@@ -51,9 +51,13 @@ func (f *fakeSource) Search(context.Context, string) ([]novel.Book, error) {
 }
 
 func (f *fakeSource) Book(_ context.Context, bookID string) (*novel.Book, error) {
+	title := "A Serial Story"
+	if bookID != "soak-1" {
+		title += " " + bookID
+	}
 	return &novel.Book{
 		ID:          bookID,
-		Title:       "A Serial Story",
+		Title:       title,
 		Authors:     []string{"Web Author"},
 		Description: "Published a chapter at a time." + f.description,
 		Language:    "en",

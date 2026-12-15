@@ -1,11 +1,14 @@
 package webimport
 
 import (
+	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -288,7 +291,14 @@ func (im *Importer) translateRound(ctx context.Context) (progressed, stuck bool)
 		slog.Error("listing imported books", "err", err)
 		return false, true
 	}
+	byPriority(imports)
 	pending := len(im.pending(ctx)) > 0
+	type work struct {
+		it       Imported
+		remoteID string
+		p        source.Progress
+	}
+	var todo []work
 	for _, it := range imports {
 		if ctx.Err() != nil {
 			return false, false
@@ -307,9 +317,12 @@ func (im *Importer) translateRound(ctx context.Context) (progressed, stuck bool)
 			continue
 		}
 		im.translator.record(it.SourceBookID, p)
-		if p.Next == 0 {
-			continue
+		if p.Next != 0 {
+			todo = append(todo, work{it, remoteID, p})
 		}
+	}
+	for _, w := range todo {
+		it, remoteID, p := w.it, w.remoteID, w.p
 		pending = true
 		if err := im.model.Ping(ctx); err != nil {
 			im.translator.set(err)
@@ -365,4 +378,75 @@ func (s *translatorState) average() time.Duration {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.perChapter
+}
+
+func byPriority(imports []Imported) {
+	slices.SortStableFunc(imports, func(a, b Imported) int { return cmp.Compare(a.Priority, b.Priority) })
+}
+
+func (im *Importer) TranslationQueue(ctx context.Context) ([]Imported, error) {
+	if im.translated == nil {
+		return nil, nil
+	}
+	imports, err := im.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byPriority(imports)
+	var queue []Imported
+	for _, it := range imports {
+		if it.Provider == im.translated.ID() && it.Translation != nil && (it.Translation.Next != 0 || it.Translation.Queued > 0) {
+			queue = append(queue, it)
+		}
+	}
+	return queue, nil
+}
+
+func (im *Importer) MoveTranslation(ctx context.Context, bookID string, up bool) error {
+	queue, err := im.TranslationQueue(ctx)
+	if err != nil {
+		return err
+	}
+	at := slices.IndexFunc(queue, func(it Imported) bool { return it.BookID == bookID })
+	if at < 0 {
+		return ErrNotImported
+	}
+	other := at + 1
+	if up {
+		other = at - 1
+	}
+	if other < 0 || other >= len(queue) {
+		return nil
+	}
+	defer im.events.Publish(events.Imports)
+	return im.store.Tx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `select source_book_id from web_imports order by priority, source_book_id`)
+		if err != nil {
+			return err
+		}
+		var order []int64
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			order = append(order, id)
+		}
+		_ = rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		a, b := slices.Index(order, queue[at].SourceBookID), slices.Index(order, queue[other].SourceBookID)
+		if a < 0 || b < 0 {
+			return ErrNotImported
+		}
+		order[a], order[b] = order[b], order[a]
+		for n, id := range order {
+			if _, err := tx.ExecContext(ctx, `update web_imports set priority = ? where source_book_id = ?`, n+1, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

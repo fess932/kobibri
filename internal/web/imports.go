@@ -29,6 +29,13 @@ type importsData struct {
 
 	Translator webimport.TranslatorStatus
 	Pending    []string
+	Queue      []queueRow
+}
+
+type queueRow struct {
+	webimport.Imported
+	Left int
+	Now  bool
 }
 
 // importHistoryShown is how much of the history one page carries. Long enough
@@ -266,8 +273,31 @@ func (s *Server) fillLiveImports(ctx context.Context, data *importsData) {
 			data.Running[i].Pausing = it.Paused
 		}
 	}
+	if queue, err := s.imports.TranslationQueue(ctx); err == nil {
+		for _, it := range queue {
+			row := queueRow{Imported: it, Left: it.Translation.Total - it.Translation.Translated}
+			for _, st := range data.Running {
+				row.Now = row.Now || (st.URL == it.URL && st.EditionID == it.EditionID && !st.Finished)
+			}
+			data.Queue = append(data.Queue, row)
+		}
+	}
 	if history, err := s.imports.Events(ctx, importHistoryShown); err == nil {
 		data.History = history
+	}
+}
+
+func (s *Server) handleTranslationMove(up bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.imports == nil {
+			redirect(w, r, "/imports", "", "flash.importsOff")
+			return
+		}
+		if err := s.imports.MoveTranslation(r.Context(), r.PathValue("id"), up); err != nil {
+			redirect(w, r, "/imports", "", err.Error())
+			return
+		}
+		redirect(w, r, "/imports", "", "")
 	}
 }
 

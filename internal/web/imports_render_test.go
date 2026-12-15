@@ -132,3 +132,35 @@ func TestARetranslationSaysSoInsteadOfDownloading(t *testing.T) {
 		t.Errorf("a retranslation is shown as:\n%s", html)
 	}
 }
+
+func TestTheTranslationQueueListsBooksInOrderWithMoves(t *testing.T) {
+	tmpl := mustTemplates(t)
+	var b strings.Builder
+	row := func(id, title string, p source.Progress, now bool) queueRow {
+		return queueRow{Imported: webimport.Imported{BookID: id, Title: title, Translation: &p}, Left: p.Total - p.Translated, Now: now}
+	}
+	data := importsData{Enabled: true, Queue: []queueRow{
+		row("b1", "Человек из Флориды", source.Progress{Translated: 220, Total: 220, Next: 4, Queued: 174}, true),
+		row("b2", "Волшебник", source.Progress{Translated: 31, Total: 389, Next: 32}, false),
+	}}
+	if err := tmpl.ExecuteTemplate(&b, "imports-live", page{Lang: LangRU, CSRF: "tok", Data: data}); err != nil {
+		t.Fatal(err)
+	}
+	html := b.String()
+	first, second := strings.Index(html, "Человек из Флориды"), strings.Index(html, "Волшебник")
+	if first < 0 || second < first || !strings.Contains(html, "Очередь перевода") {
+		t.Fatalf("queue order wrong:\n%s", html)
+	}
+	for _, want := range []string{"/imports/b1/translation/down", "/imports/b2/translation/up", "заново в очереди: 174", "осталось перевести: 358", ">сейчас<"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("queue lacks %q", want)
+		}
+	}
+	up := html[strings.Index(html, "/imports/b1/translation/up"):]
+	if !strings.Contains(up[:strings.Index(up, "</button>")], "disabled") {
+		t.Error("the top book can be moved up")
+	}
+	if strings.Count(html, ">сейчас<") != 1 {
+		t.Error("more than one book is marked as running")
+	}
+}
