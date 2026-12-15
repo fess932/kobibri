@@ -35,6 +35,7 @@ type Config struct {
 
 	TranslateURL   string
 	TranslateModel string
+	TTSURL         string
 	TTSModel       string
 	Browser        string
 
@@ -66,6 +67,7 @@ func Load() (*Config, error) {
 		ImportCheckEvery: 24 * time.Hour,
 		TranslateURL:     os.Getenv("KOBIBRI_TRANSLATE_URL"),
 		TranslateModel:   envOr("KOBIBRI_TRANSLATE_MODEL", "gemma-4-12b-it"),
+		TTSURL:           os.Getenv("KOBIBRI_TTS_URL"),
 		TTSModel:         os.Getenv("KOBIBRI_TTS_MODEL"),
 		Browser:          os.Getenv("KOBIBRI_BROWSER"),
 		KepubCacheBytes:  4 << 30,

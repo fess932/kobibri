@@ -693,6 +693,6 @@ func importOptions(st *store.Store, cfg *config.Config, bus *events.Bus) webimpo
 	return webimport.Options{
 		Store: st, Events: bus, Root: cfg.ImportsDir(),
 		Browser:      cfg.Browser,
-		TranslateURL: cfg.TranslateURL, TranslateModel: cfg.TranslateModel, TTSModel: cfg.TTSModel,
+		TranslateURL: cfg.TranslateURL, TranslateModel: cfg.TranslateModel, TTSURL: cfg.TTSURL, TTSModel: cfg.TTSModel,
 	}
 }

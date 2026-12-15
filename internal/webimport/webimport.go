@@ -114,6 +114,7 @@ type Options struct {
 	Browser        string
 	TranslateURL   string
 	TranslateModel string
+	TTSURL         string
 	TTSModel       string
 }
 
@@ -147,8 +148,8 @@ func New(opts Options) (*Importer, error) {
 		tr.Log = im.logTranslator
 		im.translated = source.Wrap(im.foreign, filepath.Join(opts.Root, "translations"), tr)
 		im.translated.Model = opts.TranslateModel
-		if opts.TTSModel != "" {
-			im.tts = &audiobook.TTS{URL: llm.SplitURLs(opts.TranslateURL)[0], Model: opts.TTSModel, Client: &http.Client{Timeout: 30 * time.Minute}}
+		if opts.TTSURL != "" && opts.TTSModel != "" {
+			im.tts = &audiobook.TTS{URL: strings.TrimSuffix(opts.TTSURL, "/"), Model: opts.TTSModel, Client: &http.Client{Timeout: 30 * time.Minute}}
 		}
 	}
 	im.library = &audiobook.Library{Root: filepath.Join(opts.Root, "audio")}

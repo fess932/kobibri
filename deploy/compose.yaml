@@ -45,6 +45,9 @@ services:
       # turn: whichever answers translates. Unset, books stay in English.
       # KOBIBRI_TRANSLATE_URL: http://192.168.1.20:1234/v1
       # KOBIBRI_TRANSLATE_MODEL: gemma-4-12b-it
+      # Voicing chapters with Fish Drama 3 on a llama-server (its root, not /v1).
+      # KOBIBRI_TTS_URL: http://192.168.0.100:1234
+      # KOBIBRI_TTS_MODEL: drama-3
       # freewebnovel.com is read through a real browser, kept out of this image:
       # the chrome service below. Without it such links cannot be imported.
       KOBIBRI_BROWSER: http://chrome:9222

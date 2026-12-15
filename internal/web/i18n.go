@@ -374,7 +374,6 @@ var catalog = map[string]map[Lang]string{
 	"publish.notYet":          {LangEN: "not translated yet", LangRU: "ещё не переведена"},
 	"voice.title":             {LangEN: "Audiobook voice", LangRU: "Голос озвучки"},
 	"voice.hint":              {LangEN: "The whole book is read in one voice. Pick one from the library, make new ones from the annotation, or upload your own.", LangRU: "Вся книга читается одним голосом. Возьмите голос из библиотеки, сделайте новые по аннотации или загрузите свой."},
-	"voice.off":               {LangEN: "Voicing is not set up: KOBIBRI_TTS_MODEL is empty.", LangRU: "Озвучка не настроена: KOBIBRI_TTS_MODEL пуст."},
 	"voice.current":           {LangEN: "This book's voice", LangRU: "Голос этой книги"},
 	"voice.none":              {LangEN: "No voice chosen yet.", LangRU: "Голос ещё не выбран."},
 	"voice.start":             {LangEN: "Voice the chapters", LangRU: "Озвучивать главы"},
