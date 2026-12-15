@@ -1,0 +1,85 @@
+# Audiobook: plan
+
+kobibri marks and voices a book's translated chapters in its own queue, shared with
+translation. Voicing is off unless switched on for a book. The audio lives in readd
+(read.feziv.com); kobibri keeps only temporary files.
+
+## Decided
+
+- **Voice:** Fish Drama 3, Q4_K_M, with our own mmproj that has the codec encoder (see the
+  README). The owner picked it over VoxCPM2 and Fish S2 Pro on 2026-12-15.
+- **Markup:** done by the LLM that already translates (Gemma 4 12B). It splits narration from
+  lines, names the speaker and spells numbers.
+- **One GPU, one model at a time.** llama-server already runs as a router with `--models-max 1`.
+  A `/tts` request for Drama 3 unloads Gemma and loads Drama 3, and the reverse happens on the
+  next translation request. kobibri never stops the service.
+  - Translation and voicing go through the same queue in kobibri: one job at a time, the same
+    mutex `translateNext` holds now.
+- **Off by default:** a per-book switch. Without it the queue never voices.
+- **A library apart from kobibri,** as ntranslate is for translation. Its working name is
+  `nvoice`. It holds markup, cast, voicing and the `/tts` client. kobibri only schedules and
+  stores.
+
+## How it fits
+
+```
+kobibri queue (one job at a time)
+  translate chapter N   -> llama-server: Gemma
+  voice chapter N       -> nvoice: markup (Gemma) -> parts -> llama-server /tts (Drama 3)
+                        -> chapter-N.opus (temporary, in kobibri's data dir)
+                        -> push to readd -> delete the temporary file
+```
+
+**readd** (`~/git/readd`, Rust/Axum, read.feziv.com):
+
+- It is the library of record: player, progress, storage.
+- It takes mp3, m4a, ogg, opus, flac and wav.
+- Books arrive through an upload:
+  `POST /api/books/uploads` -> `PUT …/files/{i}?offset=` -> `POST …/finish {title, author, files}`.
+- **kobibri pushes.** It knows when a chapter is done, and readd needs no poller and no access
+  to kobibri.
+
+## Steps
+
+- [x] Prototype in `tools/audiobook` (`markup.py`, `voice.py`). Chapter 1 of Florida was voiced
+      in 23.5 min of audio.
+- [ ] **nixos-config:** a Drama 3 preset in the llama-server models file.
+  - Contents: model, our mmproj, `n-cpu-moe 22`, `ctx-size 4096`.
+  - The model files go to a fixed path. The mmproj is not downloadable, so it is built once and
+    kept there.
+  - Check that `/tts` works through the router and that it swaps Gemma and Drama 3.
+  - Measure how long one swap takes.
+- [ ] **nvoice library (Go):**
+  - port `markup.py` and `voice.py`;
+  - replace `llama-tts` subprocesses with the `/tts` endpoint (`speaker_ref_b64`,
+    `speaker_ref_text`, `seed`, `n_predict`);
+  - join the parts and encode them to opus;
+  - tests against a fake server.
+- [ ] **A cast per book, not per chapter.**
+  - Each character gets a clip of 5–7 s, kept with the book.
+  - Each part's reference is built from the clips of the speakers in that part.
+  - A new character gets a clip the first time they speak.
+- [ ] **Steady speakers across a book.** Gemma 12B gives the same character different names
+      from run to run ("Предок" one time, "мистер" the next). Fix it in the library:
+  - keep a speaker registry per book;
+  - give the model the closed list of known speakers;
+  - let it add a new speaker only as an explicit new entry;
+  - check the answer against the list.
+- [ ] **kobibri:**
+  - a per-book switch, off by default;
+  - a "voice chapter" job in the shared queue, behind translation;
+  - status on the import page;
+  - temporary files under the data dir.
+- [ ] **readd:**
+  - an API to add chapters to an existing book (today an upload only creates a new book);
+  - a token for kobibri.
+- [ ] **kobibri pushes** each voiced chapter to readd and deletes the local copy once readd has
+      it.
+
+## Open questions
+
+- Voice each chapter right after it is translated (two model swaps per chapter), or in batches
+  when the translation queue is empty?
+- readd has its own `tts-jobs`: epub voicing through `TTS_SERVER_URL`, still in development.
+  Keep them, or let kobibri's voicing replace them?
+- Voices: Drama 3's random cast, or reference clips chosen by the owner?

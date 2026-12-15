@@ -102,15 +102,28 @@ def spell_numbers(segments):
 
 
 def merge_surnames(segments, text):
-    """A speaker named by a surname alone is the speaker whose first name stands before it in the text."""
-    names = {s["speaker"] for s in segments} - {NARRATOR}
+    """One character, one speaker: of two names that stand side by side in the text ("Феликс Ариэль",
+    "ИИ Джессика"), the rarer speaker joins the more frequent one."""
+    count = {}
+    for s in segments:
+        count[s["speaker"]] = count.get(s["speaker"], 0) + 1
+    names = [n for n in count if n != NARRATOR]
+    stem = lambda n: re.escape(n[: max(4, len(n) - 2)])
     alias = {}
-    for last in names:
-        for first in names - {last}:
-            if re.search(r"\b" + re.escape(first) + r"\s+" + re.escape(last[: max(4, len(last) - 2)]), text):
-                alias[last] = first
+    for a in names:
+        if not a[:1].isupper():
+            continue
+        for b in names:
+            if b != a and b[:1].isupper() and (count[b], b) > (count[a], a) and (
+                    re.search(r"\b" + stem(b) + r"\w*\s+" + stem(a), text) or re.search(r"\b" + stem(a) + r"\w*\s+" + stem(b), text)):
+                alias[a] = b
+    for a in list(alias):
+        seen = {a}
+        while alias[a] in alias and alias[a] not in seen:
+            seen.add(alias[a])
+            alias[a] = alias[alias[a]]
     if alias:
-        print(f"surnames merged: {alias}", file=sys.stderr)
+        print(f"speakers merged: {alias}", file=sys.stderr)
     out = []
     for s in segments:
         who = alias.get(s["speaker"], s["speaker"])
@@ -150,6 +163,8 @@ def cast_of(text, glossary):
         if e.get("kind") not in ("person", "creature", "nickname"):
             continue
         name = e["ru"]
+        if not name[:1].isupper():
+            continue
         stem = name[: max(4, len(name) - 2)]
         if re.search(r"\b" + re.escape(stem), text):
             first = name.split()[0]
@@ -190,6 +205,7 @@ def main(chapter_path, glossary_path, out_path):
                 result.append({"p": i, **s})
         print(f"paragraphs {start}-{start + CHUNK - 1} done", file=sys.stderr)
 
+    json.dump(result, open(out_path + ".first.json", "w"), ensure_ascii=False, indent=1)
     result = spell_numbers(merge_surnames(review(result, cast_text), "\n".join(paras)))
     json.dump({"name": doc["name"], "cast": cast, "segments": result, "fallbacks": fallbacks},
               open(out_path, "w"), ensure_ascii=False, indent=1)
