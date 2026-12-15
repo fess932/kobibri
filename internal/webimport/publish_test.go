@@ -50,8 +50,12 @@ func TestRetranslatedChapterReachesTheBook(t *testing.T) {
 	for progressed, _ := im.translateRound(ctx); progressed; progressed, _ = im.translateRound(ctx) {
 	}
 
-	if pub, _ := im.Publication(ctx, first.BookID); pub.Queued != 0 {
-		t.Fatalf("still queued after the round: %+v", pub.Chapters)
+	after, _ := im.Publication(ctx, first.BookID)
+	if after.Queued != 0 {
+		t.Fatalf("still queued after the round: %+v", after.Chapters)
+	}
+	if !strings.Contains(after.Chapters[0].Title, "Новый перевод") || strings.Contains(after.Chapters[1].Title, "Новый перевод") {
+		t.Errorf("chapter headings after the retranslation: %q, %q", after.Chapters[0].Title, after.Chapters[1].Title)
 	}
 	if again, _ := os.ReadFile(chapterTwo); string(again) != string(untouched) {
 		t.Error("a chapter nobody asked for was translated again")
