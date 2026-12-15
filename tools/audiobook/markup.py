@@ -1,6 +1,11 @@
 """Split a translated chapter into narrator and character lines for a multi-voice TTS.
 
-usage: python3 markup.py chapter.json glossary.json out.json
+usage: python3 markup.py chapter.json registry.json out.json [previous-markup.json]
+
+registry.json is the book's character registry made by registry.py.
+
+previous-markup.json is the markup of the chapter before: its end and the story so far are
+shown to the model, as ntranslate does for translation.
 """
 import difflib, json, re, sys, urllib.request
 
@@ -8,16 +13,27 @@ API = "http://127.0.0.1:1234/v1/chat/completions"
 MODEL = "gemma-4-12b-it-q6_k"
 NARRATOR = "Рассказчик"
 CHUNK = 10
+BEFORE = 8          # segments shown from before the paragraphs being marked up
+STORY = 3           # summaries of previous chapters kept
 
 PROMPT = """You prepare a chapter of a Russian novel for an audiobook read by several voice actors.
 
-Characters of this book that appear in the chapter (Russian name — what is known):
+Characters of this book who may speak here (name, gender, who they are, other names the text uses):
 {cast}
 
+The story so far:
+{story}
+
+What comes right before these paragraphs, already split, with its speakers:
+{before}
+
 Split every numbered paragraph below into segments, in order. A segment is either narration
-(speaker "{narrator}") or a line spoken or thought by one character (speaker = that character's
-Russian name in the nominative, as listed above; for an unnamed one a short role such as
-"Король", "Рыцарь", "Голос").
+(speaker "{narrator}") or a line spoken or thought by one character. The speaker is the
+character's name exactly as listed above, even when the text calls them by another of their names.
+Only a character missing from the list gets a short role such as "Король", "Рыцарь", "Торговец".
+An AI or assistant that talks through a system screen is that character; "Система" is only an
+impersonal notification.
+A dialogue often goes on from what comes before: keep the same speakers unless the text says otherwise.
 
 Rules:
 - Keep the words and their order. Change only this:
@@ -40,10 +56,10 @@ Answer with JSON only: {{"segments": [{{"p": <paragraph number>, "speaker": "<na
 REVIEW = """Below is a chapter of a Russian novel split into numbered segments, each with the
 speaker who voices it in an audiobook. The speakers were assigned ten paragraphs at a time, so
 some are wrong. Read the whole chapter and correct them:
-- every line of one character carries the same name, the one used most for them (their first
-  name, never their surname alone or a form of address like "мистер");
+- the speaker is a name exactly as listed below, never another name of that character;
 - a message, letter or recording by a character is voiced by that character, not by "{narrator}";
-- text shown by a system, a screen or a game interface is "Система";
+- an AI or assistant that talks through a system screen is that character; only an impersonal
+  notification is "Система";
 - narration and attributions ("— сказал он") stay "{narrator}".
 
 Characters known in this book:
@@ -101,38 +117,6 @@ def spell_numbers(segments):
     return out
 
 
-def merge_surnames(segments, text):
-    """One character, one speaker: of two names that stand side by side in the text ("Феликс Ариэль",
-    "ИИ Джессика"), the rarer speaker joins the more frequent one."""
-    count = {}
-    for s in segments:
-        count[s["speaker"]] = count.get(s["speaker"], 0) + 1
-    names = [n for n in count if n != NARRATOR]
-    stem = lambda n: re.escape(n[: max(4, len(n) - 2)])
-    alias = {}
-    for a in names:
-        if not a[:1].isupper():
-            continue
-        for b in names:
-            if b != a and b[:1].isupper() and (count[b], b) > (count[a], a) and (
-                    re.search(r"\b" + stem(b) + r"\w*\s+" + stem(a), text) or re.search(r"\b" + stem(a) + r"\w*\s+" + stem(b), text)):
-                alias[a] = b
-    for a in list(alias):
-        seen = {a}
-        while alias[a] in alias and alias[a] not in seen:
-            seen.add(alias[a])
-            alias[a] = alias[alias[a]]
-    if alias:
-        print(f"speakers merged: {alias}", file=sys.stderr)
-    out = []
-    for s in segments:
-        who = alias.get(s["speaker"], s["speaker"])
-        if who != NARRATOR and s["text"].startswith(who[: max(4, len(who) - 2)]):
-            who = NARRATOR  # "Предок поднял руку…" is about the speaker, not by them
-        out.append({**s, "speaker": who})
-    return out
-
-
 def ask(prompt, key="segments", max_tokens=6000):
     body = json.dumps({
         "model": MODEL, "temperature": 0.2, "max_tokens": max_tokens, "response_format": {"type": "json_object"},
@@ -157,32 +141,60 @@ def faithful(src, segs):
     return kept >= 0.92 * len(a) and len(b) - kept <= budget
 
 
-def cast_of(text, glossary):
-    out = {}
-    for e in glossary["entries"]:
-        if e.get("kind") not in ("person", "creature", "nickname"):
-            continue
-        name = e["ru"]
-        if not name[:1].isupper():
-            continue
-        stem = name[: max(4, len(name) - 2)]
-        if re.search(r"\b" + re.escape(stem), text):
-            first = name.split()[0]
-            out.setdefault(first, " ".join(x for x in (e.get("note", ""), e.get("about", "")) if x))
+def stem_re(name):
+    return r"\b" + r"\s+".join(re.escape(w[: max(4, len(w) - 2)]) + r"\w*" for w in name.split())
+
+
+def cast_of(text, chars, earlier):
+    """The characters named in the chapter, those who spoke just before, and the three most mentioned."""
+    top = sorted(chars, key=lambda c: -c.get("mentions", 0))[:3]
+    return [c for c in chars if c in top or c["name"] in earlier
+            or any(re.search(stem_re(n), text) for n in [c["name"]] + c["aliases"])]
+
+
+def cast_text_of(cast):
+    g = {"m": "м", "f": "ж"}
+    return "\n".join(f"- {c['name']} ({g.get(c['gender'], '?')}) — {c['about']}"
+                     + (f"; также: {', '.join(c['aliases'])}" if c["aliases"] else "") for c in cast) or "- (none)"
+
+
+def to_registry(segments, chars):
+    """A speaker named by another of a character's names becomes that character; a segment that
+    opens with its speaker's name is about them, so it is narration."""
+    names = {n.lower(): c["name"] for c in chars for n in [c["name"]] + c["aliases"]}
+    def canon(speaker):
+        if speaker.lower() in names:
+            return names[speaker.lower()]
+        for n, c in names.items():
+            if len(n) >= 4 and re.search(r"\b" + re.escape(n) + r"\b", speaker.lower()):
+                return c
+        return speaker
+    out = []
+    for s in segments:
+        who = canon(s["speaker"])
+        if who != NARRATOR and re.match(stem_re(who), s["text"]):
+            who = NARRATOR  # "Предок поднял руку…" is about the speaker, not by them
+        out.append({**s, "speaker": who})
     return out
 
 
-def main(chapter_path, glossary_path, out_path):
+def main(chapter_path, registry_path, out_path, previous_path=None):
     doc = json.load(open(chapter_path))
-    paras = [doc["name"]] + ["".join(c.get("text", "") for c in p.get("content", [])) for p in doc["doc"]["content"]]
-    glossary = json.load(open(glossary_path))
-    cast = cast_of("\n".join(paras), glossary)
-    cast_text = "\n".join(f"- {n}" + (f" — {a}" if a else "") for n, a in cast.items()) or "- (none)"
+    if "doc" in doc:  # a chapter from the publish page
+        paras = [doc["name"]] + ["".join(c.get("text", "") for c in p.get("content", [])) for p in doc["doc"]["content"]]
+    else:  # a chapter from the import job
+        paras = [doc["name"]] + doc["paragraphs"]
+    chars = json.load(open(registry_path))["characters"]
+    previous = json.load(open(previous_path)) if previous_path else {"segments": [], "story": []}
+    cast = cast_of("\n".join(paras), chars, {s["speaker"] for s in previous["segments"][-BEFORE:]})
+    cast_text = cast_text_of(cast)
+    story = "\n".join(f"- {x}" for x in previous.get("story", [])[-STORY:]) or "- (the book begins here)"
 
     result, fallbacks = [], 0
     for start in range(0, len(paras), CHUNK):
         part = {i: p for i, p in enumerate(paras[start:start + CHUNK], start) if re.search(r"\w", p)}
-        prompt = PROMPT.format(cast=cast_text, narrator=NARRATOR,
+        before = "\n".join(f"{s['speaker']}: {s['text']}" for s in (previous["segments"] + result)[-BEFORE:]) or "(nothing)"
+        prompt = PROMPT.format(cast=cast_text, narrator=NARRATOR, story=story, before=before,
                                paragraphs="\n".join(f"[{i}] {p}" for i, p in part.items()))
         segs = []
         for attempt in range(2):
@@ -206,8 +218,9 @@ def main(chapter_path, glossary_path, out_path):
         print(f"paragraphs {start}-{start + CHUNK - 1} done", file=sys.stderr)
 
     json.dump(result, open(out_path + ".first.json", "w"), ensure_ascii=False, indent=1)
-    result = spell_numbers(merge_surnames(review(result, cast_text), "\n".join(paras)))
-    json.dump({"name": doc["name"], "cast": cast, "segments": result, "fallbacks": fallbacks},
+    result = spell_numbers(to_registry(review(to_registry(result, chars), cast_text), chars))
+    story_after = (previous.get("story", []) + [doc["summary"]] if doc.get("summary") else previous.get("story", []))[-STORY:]
+    json.dump({"name": doc["name"], "cast": [c["name"] for c in cast], "segments": result, "fallbacks": fallbacks, "story": story_after},
               open(out_path, "w"), ensure_ascii=False, indent=1)
     lines = {}
     for s in result:
@@ -215,16 +228,5 @@ def main(chapter_path, glossary_path, out_path):
     print(f"{len(result)} segments, {fallbacks} paragraphs kept as narration, speakers: {lines}", file=sys.stderr)
 
 
-def review_only(markup_path):
-    m = json.load(open(markup_path))
-    cast_text = "\n".join(f"- {n}" + (f" — {a}" if a else "") for n, a in m["cast"].items())
-    paras = ["".join(c.get("text", "") for c in p.get("content", [])) for p in json.load(open(sys.argv[3]))["doc"]["content"]]
-    m["segments"] = merge_surnames(m["segments"], "\n".join(paras))
-    json.dump(m, open(markup_path, "w"), ensure_ascii=False, indent=1)
-
-
 if __name__ == "__main__":
-    if sys.argv[1] == "--review":
-        review_only(sys.argv[2])
-    else:
-        main(*sys.argv[1:4])
+    main(*sys.argv[1:5])
