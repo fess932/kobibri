@@ -10,6 +10,11 @@ on:
     paths: ["deploy/chrome/**", ".github/workflows/chrome.yml"]
   workflow_dispatch:
 
+# A newer push to the same branch makes an older run pointless: cancel it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   chrome-image:
     runs-on: ubuntu-latest

@@ -7,6 +7,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A newer push to the same branch makes an older run pointless: cancel it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 # Every action here is on its node24 major. Node 20 is deprecated and the older
 # majors were being force-run on node24 anyway, with a warning per job.
 #
