@@ -294,7 +294,13 @@ func (im *Importer) StartRange(ctx context.Context, bookID string, from, to int)
 	opts.FromChapter, opts.ToChapter, opts.Rebuild, opts.noTranslation = from, to, true, true
 	if src, remoteID, err := im.resolve(url); err == nil {
 		if existing, err := im.existingImport(ctx, url, opts.EditionID); err == nil && existing != nil {
-			im.recordProgress(ctx, src, remoteID, existing.SourceBookID, opts)
+			if p, ok := im.recordProgress(ctx, src, remoteID, existing.SourceBookID, opts); ok {
+				im.runner.update(key(url, opts.EditionID), func(st *Status) {
+					if st.Chapters > 0 {
+						st.Chapters, st.Translated, st.Again = p.Total, p.Translated, p.Queued
+					}
+				})
+			}
 		}
 	}
 	im.events.Publish(events.Imports)

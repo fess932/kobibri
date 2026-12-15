@@ -356,10 +356,14 @@ func TestARangeChangeShowsAtOnceWhileTheBookIsBusy(t *testing.T) {
 	if !im.runner.acquire(fakeURL, "main") {
 		t.Fatal("hold the book busy")
 	}
+	im.runner.update(key(fakeURL, "main"), func(st *Status) { st.Phase, st.Chapter, st.Chapters = "translate", 2, 1 })
 	if err := im.StartRange(ctx, first.BookID, 1, 3); err != nil {
 		t.Fatal(err)
 	}
 	if p, ok := im.TranslationProgress(mustSourceBookID(t, im)); !ok || p.Total != 3 {
 		t.Fatalf("progress after the range change: %+v %v", p, ok)
+	}
+	if st := im.runner.peek(key(fakeURL, "main")); st.Chapters != 3 {
+		t.Fatalf("the running chapter still counts the old range: %+v", st)
 	}
 }
