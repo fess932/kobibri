@@ -16,9 +16,11 @@ user's own login. The site builds the request itself; nothing here guesses its A
 - **Never upload from a server.** `api.cdnlibs.org` answers a request that is not from a
   browser with a 403 page (bot protection, measured 2026-12-15). Do not try other headers or
   user agents to get past it.
-- **Skip what is held back.** `chapters.py` lists every chapter with its problems: a stale
-  form from `STALE_FORMS` (a glossary form since replaced, the chapter waits for its
-  retranslation) or a pending `.redo` marker. Upload only chapters marked `ok`.
+- **Skip what is held back.** A chapter queued to be translated again (a `.redo` marker
+  beside it) still has the old text; `chapters.py` marks it and the form step refuses it.
+  When the glossary changes a form, queue the chapters that use the old one (grep the
+  translations for it and create the markers); that queue is the only list of what is
+  stale. Upload only chapters marked `ok`.
 - **Skip numbers already on the site.** Check the site's list first (step 3).
 - The title field gets the full heading, `Глава N. Название` (chapter 1 was entered so by
   hand). The owner does not trust how the site displays the number field, so the number

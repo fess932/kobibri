@@ -11,9 +11,6 @@ import http.server, json, os, subprocess, sys, tempfile
 
 HOST = "192.168.0.200"
 ROOT = "/srv/composes/kobibri/data/imports/translations/freewebnovel"
-# Forms the glossary has since replaced: a chapter that still has one is held
-# back until it is translated again.
-STALE_FORMS = ["Флорида-мэн", "Флоридский мужик", "Флоридского мужика", "Флоридскому мужику", "Флоридским мужиком"]
 
 
 def doc(paragraphs):
@@ -43,10 +40,7 @@ def fetch(book, lo, hi, out):
             index.append({"number": str(n), "missing": True})
             continue
         rec = json.load(open(path))
-        text = "\n".join(rec["paragraphs"])
-        problems = [w for w in STALE_FORMS if w in text or w in rec.get("name", "")]
-        if f"chapter-{n}.json.redo" in queued:
-            problems.append("queued for retranslation")
+        problems = ["queued for retranslation"] if f"chapter-{n}.json.redo" in queued else []
         number = rec.get("number") or str(n)
         name = rec.get("name", "").strip()
         title = f"Глава {number}. {name}" if name else f"Глава {number}"
