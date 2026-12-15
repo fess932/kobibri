@@ -233,6 +233,11 @@ func (im *Importer) SetVoicing(ctx context.Context, bookID string, on bool) erro
 	if n, _ := res.RowsAffected(); n == 0 {
 		return sql.ErrNoRows
 	}
+	if on {
+		if err := im.queueVoice(ctx, bookID); err != nil {
+			return err
+		}
+	}
 	im.events.Publish(events.Imports)
 	im.poke()
 	return nil
@@ -259,6 +264,9 @@ func (im *Importer) VoiceChapter(ctx context.Context, bookID string, index int) 
 	if err := im.library.Want(bookID, index); err != nil {
 		return err
 	}
+	if err := im.queueVoice(ctx, bookID); err != nil {
+		return err
+	}
 	im.voice.mu.Lock()
 	im.voice.failedAt = time.Time{}
 	delete(im.voice.failed, bookID)
@@ -268,43 +276,41 @@ func (im *Importer) VoiceChapter(ctx context.Context, bookID string, index int) 
 	return nil
 }
 
-func (im *Importer) voiceRound(ctx context.Context, askedOnly bool) (progressed, stuck bool) {
+func (im *Importer) voiceTodo(ctx context.Context) (tasks []voiceTask, stuck bool) {
 	if im.tts == nil {
-		return false, false
+		return nil, false
 	}
 	im.voice.mu.Lock()
-	if time.Since(im.voice.failedAt) < voiceRetry {
-		im.voice.mu.Unlock()
-		return false, true
-	}
+	failedLately := time.Since(im.voice.failedAt) < voiceRetry
 	im.voice.mu.Unlock()
-	var tasks []voiceTask
-	for book, asked := range im.library.Wanted() {
-		tasks = append(tasks, voiceTask{book, asked})
+	if failedLately {
+		return nil, true
 	}
-	if askedOnly {
-		return im.voiceTasks(ctx, tasks)
-	}
+	wanted := im.library.Wanted()
 	rows, err := im.store.Reader().QueryContext(ctx, `
-		select sb.book_id from web_imports w join source_books sb on sb.id = w.source_book_id
-		where w.voiced = 1 order by w.priority`)
+		select sb.book_id, w.voiced, w.voice_priority from web_imports w join source_books sb on sb.id = w.source_book_id
+		where sb.book_id is not null`)
 	if err != nil {
 		slog.Error("listing books to voice", "err", err)
-		return false, true
+		return nil, true
 	}
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
-		var id string
-		if rows.Scan(&id) == nil {
-			tasks = append(tasks, voiceTask{book: id})
+		var book string
+		var voiced bool
+		var key int
+		if rows.Scan(&book, &voiced, &key) != nil || !voiced && len(wanted[book]) == 0 || im.library.BookVoice(book) == "" {
+			continue
 		}
+		tasks = append(tasks, voiceTask{book: book, asked: wanted[book], key: key})
 	}
-	_ = rows.Close()
-	return im.voiceTasks(ctx, tasks)
+	return tasks, false
 }
 
 type voiceTask struct {
 	book  string
 	asked []int
+	key   int
 }
 
 func (im *Importer) voiceTasks(ctx context.Context, tasks []voiceTask) (progressed, stuck bool) {
@@ -452,10 +458,11 @@ func (im *Importer) markChapter(ctx context.Context, p *publishing, bookID strin
 }
 
 type VoiceQueued struct {
-	BookID string
-	Title  string
-	Asked  string
-	Left   int
+	BookID   string
+	Title    string
+	Asked    string
+	Left     int
+	Priority int
 }
 
 func (im *Importer) VoiceQueue(ctx context.Context) ([]VoiceQueued, error) {
@@ -464,7 +471,7 @@ func (im *Importer) VoiceQueue(ctx context.Context) ([]VoiceQueued, error) {
 	}
 	wanted := im.library.Wanted()
 	rows, err := im.store.Reader().QueryContext(ctx, `
-		select sb.book_id, sb.title, w.voiced from web_imports w join source_books sb on sb.id = w.source_book_id
+		select sb.book_id, sb.title, w.voiced, w.voice_priority from web_imports w join source_books sb on sb.id = w.source_book_id
 		where sb.book_id is not null order by w.priority`)
 	if err != nil {
 		return nil, err
@@ -472,11 +479,12 @@ func (im *Importer) VoiceQueue(ctx context.Context) ([]VoiceQueued, error) {
 	type book struct {
 		id, title string
 		voiced    bool
+		priority  int
 	}
 	var books []book
 	for rows.Next() {
 		var b book
-		if rows.Scan(&b.id, &b.title, &b.voiced) == nil && (b.voiced || len(wanted[b.id]) > 0) {
+		if rows.Scan(&b.id, &b.title, &b.voiced, &b.priority) == nil && (b.voiced || len(wanted[b.id]) > 0) {
 			books = append(books, b)
 		}
 	}
@@ -486,7 +494,7 @@ func (im *Importer) VoiceQueue(ctx context.Context) ([]VoiceQueued, error) {
 		if im.library.BookVoice(b.id) == "" {
 			continue
 		}
-		q := VoiceQueued{BookID: b.id, Title: b.title}
+		q := VoiceQueued{BookID: b.id, Title: b.title, Priority: b.priority}
 		asked := slices.Sorted(slices.Values(wanted[b.id]))
 		for i, n := range asked {
 			if i > 0 {

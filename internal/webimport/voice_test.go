@@ -60,13 +60,13 @@ func TestVoicingRunsOnlyWhenSwitchedOnAndVoicesEveryTranslatedChapter(t *testing
 	defer tts.Close()
 	im.tts = &audiobook.TTS{URL: tts.URL, Model: "drama"}
 
-	if did, _ := im.voiceRound(ctx, false); did {
+	if did, _ := im.translateRound(ctx); did {
 		t.Fatal("voiced a book nobody switched on")
 	}
 	if err := im.SetVoicing(ctx, res.BookID, true); err != nil {
 		t.Fatal(err)
 	}
-	if did, _ := im.voiceRound(ctx, false); did {
+	if did, _ := im.translateRound(ctx); did {
 		t.Fatal("voiced a book with no voice chosen")
 	}
 	id, err := im.library.Add("Голос", silentWAV(3), "Раз. Два. Три. Четыре.")
@@ -85,20 +85,20 @@ func TestVoicingRunsOnlyWhenSwitchedOnAndVoicesEveryTranslatedChapter(t *testing
 	if st, _ := im.VoiceState(ctx, res.BookID); !st.Wanted[2] {
 		t.Error("the asked chapter is not shown as queued")
 	}
-	if did, _ := im.voiceRound(ctx, true); !did {
+	if did, _ := im.translateRound(ctx); !did {
 		t.Fatal("the asked chapter was not voiced")
 	}
 	if st, _ := im.VoiceState(ctx, res.BookID); !st.Voiced[2] || st.Voiced[1] || st.Wanted[2] {
 		t.Errorf("after the asked chapter: %+v", st)
 	}
-	if did, _ := im.voiceRound(ctx, false); did {
+	if did, _ := im.translateRound(ctx); did {
 		t.Error("voiced a book switched off")
 	}
 	if err := im.SetVoicing(ctx, res.BookID, true); err != nil {
 		t.Fatal(err)
 	}
 	rounds := 0
-	for did, stuck := im.voiceRound(ctx, false); did; did, stuck = im.voiceRound(ctx, false) {
+	for did, stuck := im.translateRound(ctx); did; did, stuck = im.translateRound(ctx) {
 		if stuck {
 			t.Fatal("stuck")
 		}
@@ -117,7 +117,70 @@ func TestVoicingRunsOnlyWhenSwitchedOnAndVoicesEveryTranslatedChapter(t *testing
 	if calls.Load() == 0 {
 		t.Error("the voice model was never asked")
 	}
-	if did, _ := im.voiceRound(ctx, false); did {
+	if did, _ := im.translateRound(ctx); did {
 		t.Error("voiced a chapter twice")
+	}
+}
+
+func TestVoicingTakesItsPlaceInTheVideoCardQueue(t *testing.T) {
+	ctx := context.Background()
+	model := fakeModelServerSaying(t, func() string { return "Перевод: " })
+	im := newTranslatingImporter(t, &fakeSource{chapters: 3}, model.URL)
+	voiced, err := im.Import(ctx, fakeURL, ImportOptions{EditionID: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for progressed, _ := im.translateRound(ctx); progressed; progressed, _ = im.translateRound(ctx) {
+	}
+	other, err := im.Import(ctx, "https://example.test/book/soak-2", ImportOptions{EditionID: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	translatedOther := func() int {
+		list, _ := im.List(ctx)
+		for _, it := range list {
+			if it.BookID == other.BookID && it.Translation != nil {
+				return it.Translation.Translated
+			}
+		}
+		return -1
+	}
+	if did, _ := im.translateRound(ctx); !did {
+		t.Fatal("the second book was not translated")
+	}
+	before := translatedOther()
+	tts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(silentWAV(1))
+	}))
+	defer tts.Close()
+	im.tts = &audiobook.TTS{URL: tts.URL, Model: "drama"}
+	id, _ := im.library.Add("Голос", silentWAV(3), "Раз. Два.")
+	if err := im.UseVoice(voiced.BookID, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := im.VoiceChapter(ctx, voiced.BookID, 2); err != nil {
+		t.Fatal(err)
+	}
+	queue, err := im.Queue(ctx)
+	if err != nil || len(queue) != 2 || queue[0].Kind != QueueTranslate || queue[1].Kind != QueueVoice || queue[1].Voice.Asked != "2" {
+		t.Fatalf("queue %+v, %v", queue, err)
+	}
+	if err := im.MoveInQueue(ctx, QueueVoice, voiced.BookID, true); err != nil {
+		t.Fatal(err)
+	}
+	if queue, _ := im.Queue(ctx); queue[0].Kind != QueueVoice || queue[1].BookID() != other.BookID {
+		t.Fatalf("not moved: %+v", queue)
+	}
+	if did, _ := im.translateRound(ctx); !did {
+		t.Fatal("nothing done")
+	}
+	if st, _ := im.VoiceState(ctx, voiced.BookID); !st.Voiced[2] {
+		t.Error("the voicing at the top of the queue did not go first")
+	}
+	if translatedOther() != before {
+		t.Error("the translation below went first")
+	}
+	if queue, _ := im.Queue(ctx); len(queue) != 1 || queue[0].Kind != QueueTranslate {
+		t.Errorf("after the asked chapter: %+v", queue)
 	}
 }

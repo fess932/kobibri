@@ -270,10 +270,10 @@ func TestTheTopOfTheTranslationQueueGoesFirst(t *testing.T) {
 	if err != nil || len(queue) != 2 || queue[0].BookID != first.BookID {
 		t.Fatalf("queue %+v, %v", queue, err)
 	}
-	if err := im.MoveTranslation(ctx, second.BookID, true); err != nil {
+	if err := im.MoveInQueue(ctx, QueueTranslate, second.BookID, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := im.MoveTranslation(ctx, second.BookID, true); err != nil {
+	if err := im.MoveInQueue(ctx, QueueTranslate, second.BookID, true); err != nil {
 		t.Fatal("moving the top book up must do nothing:", err)
 	}
 	if queue, _ := im.TranslationQueue(ctx); queue[0].BookID != second.BookID || queue[1].BookID != first.BookID {

@@ -37,7 +37,7 @@ type importsData struct {
 }
 
 type queueRow struct {
-	webimport.Imported
+	webimport.QueueEntry
 	Left int
 	Now  bool
 }
@@ -309,10 +309,9 @@ func (s *Server) fillLiveImports(ctx context.Context, data *importsData) {
 }
 
 type inWork struct {
-	Running    []webimport.Status
-	Voicing    *webimport.VoiceProgress
-	Queue      []queueRow
-	VoiceQueue []webimport.VoiceQueued
+	Running []webimport.Status
+	Voicing *webimport.VoiceProgress
+	Queue   []queueRow
 }
 
 func (s *Server) inWork(ctx context.Context) *inWork {
@@ -330,19 +329,22 @@ func (s *Server) inWork(ctx context.Context) *inWork {
 			w.Running[i].Pausing = it.Paused
 		}
 	}
-	if queue, err := s.imports.TranslationQueue(ctx); err == nil {
-		for _, it := range queue {
-			row := queueRow{Imported: it, Left: it.Translation.Total - it.Translation.Translated}
+	queue, err := s.imports.Queue(ctx)
+	if err != nil {
+		slog.Warn("listing the video card queue", "err", err)
+	}
+	for _, e := range queue {
+		row := queueRow{QueueEntry: e}
+		if e.Kind == webimport.QueueVoice {
+			row.Now = w.Voicing != nil && w.Voicing.BookID == e.Voice.BookID
+		} else {
+			it := e.Book
+			row.Left = it.Translation.Total - it.Translation.Translated
 			for _, st := range w.Running {
 				row.Now = row.Now || (st.URL == it.URL && st.EditionID == it.EditionID && !st.Finished)
 			}
-			w.Queue = append(w.Queue, row)
 		}
-	}
-	if voice, err := s.imports.VoiceQueue(ctx); err == nil {
-		w.VoiceQueue = voice
-	} else {
-		slog.Warn("listing books to voice", "err", err)
+		w.Queue = append(w.Queue, row)
 	}
 	return w
 }
@@ -382,18 +384,21 @@ func splitByTranslation(imported []webimport.Imported, running []webimport.Statu
 	return keptImported, keptRunning
 }
 
-func (s *Server) handleTranslationMove(up bool) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if s.imports == nil {
-			redirect(w, r, "/imports", "", "flash.importsOff")
-			return
-		}
-		if err := s.imports.MoveTranslation(r.Context(), r.PathValue("id"), up); err != nil {
-			redirect(w, r, "/imports", "", err.Error())
-			return
-		}
-		redirect(w, r, "/imports", "", "")
+func (s *Server) handleQueueMove(w http.ResponseWriter, r *http.Request) {
+	if s.imports == nil {
+		redirect(w, r, "/imports", "", "flash.importsOff")
+		return
 	}
+	up := r.PathValue("dir") == "up"
+	if !up && r.PathValue("dir") != "down" {
+		http.NotFound(w, r)
+		return
+	}
+	if err := s.imports.MoveInQueue(r.Context(), r.PathValue("kind"), r.PathValue("id"), up); err != nil {
+		redirect(w, r, "/imports", "", err.Error())
+		return
+	}
+	redirect(w, r, "/imports", "", "")
 }
 
 // handleImportToken stores the site access token.
