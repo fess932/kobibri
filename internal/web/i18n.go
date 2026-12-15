@@ -297,6 +297,7 @@ var catalog = map[string]map[Lang]string{
 	"imports.stage.download":     {LangEN: "downloading the original", LangRU: "скачиваю оригинал"},
 	"imports.stage.terms":        {LangEN: "settling names and terms", LangRU: "собираю имена и термины"},
 	"imports.stage.translate":    {LangEN: "translating", LangRU: "перевожу"},
+	"imports.stage.summary":      {LangEN: "summing up the chapter", LangRU: "пишу краткое содержание"},
 	"imports.stage.save":         {LangEN: "saving", LangRU: "сохраняю"},
 	"imports.stage.build":        {LangEN: "assembling the book", LangRU: "собираю книгу"},
 	"imports.translating":        {LangEN: "Translating with %s.", LangRU: "Перевод: %s."},
