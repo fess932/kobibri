@@ -71,7 +71,16 @@ kobibri queue (one job at a time)
   - join the parts and encode them to opus;
   - tests against a fake server.
 - [x] **One voice for the book** (`voice.py voice.wav`): the v1 clip, tags 0–3 in turn.
-- [ ] **Choosing the book's voice:** a few seeds of a neutral narration phrase, picked by ear.
+- [ ] **Choosing the book's voice in kobibri** (tried by hand on Florida 2026-12-15; the owner
+      wants it in the app):
+  - Sample text: the first four sentences of the book's annotation (`Description` in the import
+    job), one per tag `<|speaker:0..3|>`, about 25 s. Every tag the chapters use is then in the
+    reference, all in one voice, and the delivery fits the book.
+  - Drama reads it with no reference, seeds 1–6: six candidates, each its own voice.
+  - The book page plays them; the owner picks one. No pick: the first male one by pitch.
+  - The pick is generated again with the same seed and no length cap (a capped take is cut, and
+    its transcript would not match), checked to be under 30 s, and kept with the book as its voice.
+  - "Other voices" makes six more seeds.
 - [x] **Markup without a model for speakers** (the default): code tells narration from lines by
       Russian dialogue typography, lines of neighbouring paragraphs alternate two tags, Gemma
       only spells out numbers (one request per chapter). Chapter 1: 70 s, against 16 min when
