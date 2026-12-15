@@ -362,4 +362,11 @@ func TestARangeChangeShowsAtOnceWhileTheBookIsBusy(t *testing.T) {
 	if p, ok := im.TranslationProgress(ctx, mustSourceBookID(t, im)); !ok || p.Total != 3 {
 		t.Fatalf("progress after the range change: %+v %v", p, ok)
 	}
+
+	if _, err := im.Import(ctx, fakeURL, ImportOptions{EditionID: "main", ToChapter: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := im.List(ctx); len(list) != 1 || list[0].ToChapter != 3 {
+		t.Fatalf("a pass that began before the change put the old range back: %+v", list)
+	}
 }

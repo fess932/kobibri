@@ -742,8 +742,6 @@ func (im *Importer) record(ctx context.Context, sourceID int64, provider, remote
 			        (select coalesce(max(priority), 0) + 1 from web_imports))
 			on conflict(source_book_id) do update set
 				build_sig      = excluded.build_sig,
-				from_chapter   = excluded.from_chapter,
-				to_chapter     = excluded.to_chapter,
 				chapters_total = excluded.chapters_total,
 				chapters_done  = excluded.chapters_done,
 				job_dir        = excluded.job_dir,

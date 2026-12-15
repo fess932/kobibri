@@ -198,11 +198,16 @@ var errFixedRange = errors.New("that book was imported with a last chapter set a
 // The context is deliberately not a request's: a browser navigating away must
 // not abandon a download half done.
 func (im *Importer) Start(ctx context.Context, rawURL string, opts ImportOptions) bool {
+	existing, err := im.existingImport(ctx, rawURL, opts.EditionID)
+	if err == nil && existing != nil && !existing.covers(opts) {
+		if err := im.setRange(ctx, existing.SourceBookID, opts.FromChapter, opts.ToChapter); err != nil {
+			slog.Warn("keeping the chapter range", "url", rawURL, "err", err)
+		}
+	}
 	if !im.runner.acquire(rawURL, opts.EditionID) {
 		return false
 	}
-
-	if existing, err := im.existingImport(ctx, rawURL, opts.EditionID); err == nil && existing == nil {
+	if err == nil && existing == nil {
 		im.markStarted(ctx, rawURL, opts, true)
 	}
 
@@ -228,6 +233,12 @@ func (im *Importer) Start(ctx context.Context, rawURL string, opts ImportOptions
 		slog.Info("imported a book", "url", rawURL, "title", res.Title, "chapters", res.Chapters)
 	}()
 	return true
+}
+
+func (im *Importer) setRange(ctx context.Context, sourceBookID int64, from, to int) error {
+	_, err := im.store.Writer().ExecContext(ctx,
+		`update web_imports set from_chapter = ?, to_chapter = ? where source_book_id = ?`, from, to, sourceBookID)
+	return err
 }
 
 const startedKey = "webimport:started"
@@ -286,16 +297,19 @@ func (im *Importer) StartRange(ctx context.Context, bookID string, from, to int)
 	if err != nil {
 		return err
 	}
-	if _, err := im.store.Writer().ExecContext(ctx, `
-		update web_imports set from_chapter = ?, to_chapter = ?
-		where source_book_id in (select id from source_books where book_id = ?)`, from, to, bookID); err != nil {
+	existing, err := im.existingImport(ctx, url, opts.EditionID)
+	if err != nil {
+		return err
+	}
+	if existing == nil {
+		return ErrNotImported
+	}
+	if err := im.setRange(ctx, existing.SourceBookID, from, to); err != nil {
 		return err
 	}
 	opts.FromChapter, opts.ToChapter, opts.Rebuild, opts.noTranslation = from, to, true, true
 	if src, remoteID, err := im.resolve(url); err == nil {
-		if existing, err := im.existingImport(ctx, url, opts.EditionID); err == nil && existing != nil {
-			im.recordProgress(ctx, src, remoteID, existing.SourceBookID, opts)
-		}
+		im.recordProgress(ctx, src, remoteID, existing.SourceBookID, opts)
 	}
 	im.events.Publish(events.Imports)
 	im.Start(ctx, url, opts)
