@@ -100,13 +100,13 @@ func TestMarkAlternatesTurnsAndKeepsTheTitleNarrated(t *testing.T) {
 	}
 }
 
-func TestSampleTagsFourSentences(t *testing.T) {
-	s := Sample("Феликс попал в другой мир. Он убил короля. Потом встретил предка. Предок сказал, что Феликс проклят неизвестным лицом. Дальше лишнее.")
-	if strings.Count(s, "<|speaker:") != 4 || !strings.HasPrefix(s, "<|speaker:0|>Феликс") || strings.Contains(s, "лишнее") {
+func TestSampleTagsThreeShortSentences(t *testing.T) {
+	s := Sample("Феликс попал в другой мир. Он убил короля. Потом встретил предка, который сказал ему очень длинную речь о проклятии, наследии и всём остальном на свете. Дальше лишнее.")
+	if strings.Count(s, "<|speaker:") != 3 || !strings.HasPrefix(s, "<|speaker:0|>Феликс") || strings.Contains(s, "лишнее") || len([]rune(s)) > 3*85+50 {
 		t.Errorf("sample: %q", s)
 	}
-	if strings.Count(Sample("Одно предложение."), "<|speaker:") != 4 {
-		t.Error("a short annotation must still give four tags")
+	if strings.Count(Sample("Одно предложение."), "<|speaker:") != 3 {
+		t.Error("a short annotation must still give three tags")
 	}
 	if Tagged("Раз. Два.") != "<|speaker:0|>Раз. <|speaker:1|>Два." {
 		t.Errorf("tagged: %q", Tagged("Раз. Два."))

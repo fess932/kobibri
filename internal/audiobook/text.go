@@ -226,19 +226,21 @@ func anyTrue(bs []bool) bool {
 	return false
 }
 
+const sampleSentences = 3
+
 func Sample(description string) string {
 	var sents []string
 	for _, s := range sentRe.FindAllString(strings.Join(strings.Fields(description), " "), -1) {
 		if s = strings.TrimSpace(s); letterCount(s) > 0 {
-			sents = append(sents, clip(s, 110))
+			sents = append(sents, clip(s, 85))
 		}
-		if len(sents) == 4 {
+		if len(sents) == sampleSentences {
 			break
 		}
 	}
 	stock := []string{"Это история, которую стоит услышать.", "Всё началось внезапно.",
-		"Никто не знал, чем это кончится.", "Слушайте внимательно."}
-	for len(sents) < 4 {
+		"Никто не знал, чем это кончится."}
+	for len(sents) < sampleSentences {
 		sents = append(sents, stock[len(sents)])
 	}
 	var b strings.Builder
