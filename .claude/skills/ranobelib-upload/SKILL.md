@@ -73,6 +73,21 @@ user's own login. The site builds the request itself; nothing here guesses its A
 
 5. Re-run the list from step 3 to confirm and report what went up.
 
+## Updating a chapter already on the site
+
+After a retranslation, a chapter the site has gets the new text on its edit page,
+`https://ranobelib.me/ru/manga/<slug>/chapter/<volume>/<number>`. It has the same fields and
+editor as the add form, but its Том and Глава fields load empty: fill them as in step 4
+(check first that the title field starts with `Глава N.`, so it is the right page), then
+click «Сохранить» (top right). The page stays put; confirm through the API instead:
+
+```js
+const r = await (await fetch(`https://api.cdnlibs.org/api/manga/<slug>/chapter?number=N&volume=1`, {headers: h, cache: 'no-store'})).json();
+// r.data.name and r.data.content.content (ProseMirror paragraphs) must equal d.name and d.doc
+```
+
+Measured 2026-12-15 on chapters 1–7: saving replaced the text and the title in place.
+
 ## Format
 
 kobibri (`internal/web/publish.go`, `editorDoc`) turns each paragraph of the translation into a ProseMirror paragraph and a
