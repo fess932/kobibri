@@ -18,7 +18,6 @@ type publishData struct {
 	Pub    *webimport.Publication
 	Genres []genreName
 	Info   string
-	Ranobe ranobeData
 }
 
 type genreName struct {
@@ -129,7 +128,7 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	genres := genreNames(pub.Genres)
 	s.render(w, r, "publish.gohtml", page{
 		Title: T(lang, "publish.title") + " · " + pub.Title, Nav: "imports",
-		Data: publishData{Pub: pub, Genres: genres, Info: publicationInfo(lang, pub, genres), Ranobe: s.ranobeData(r.Context(), pub.BookID)},
+		Data: publishData{Pub: pub, Genres: genres, Info: publicationInfo(lang, pub, genres)},
 	})
 }
 
