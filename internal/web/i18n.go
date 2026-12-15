@@ -332,7 +332,7 @@ var catalog = map[string]map[Lang]string{
 	"imports.none":               {LangEN: "Nothing has been imported yet.", LangRU: "Пока ничего не импортировано."},
 
 	"imports.checked": {LangEN: "Checked", LangRU: "Проверено"},
-	"imports.history": {LangEN: "What has changed", LangRU: "Что менялось"},
+	"imports.history": {LangEN: "History", LangRU: "История"},
 	"imports.historyLede": {
 		LangEN: "Every check that changed something. A check that found nothing leaves the book alone " +
 			"and is not listed — only the time in Checked moves.",
