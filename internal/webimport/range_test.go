@@ -264,3 +264,24 @@ func TestPicturesAreScaledDownForAReader(t *testing.T) {
 		t.Fatalf("the book carries %d illustrations, want 1", pictures)
 	}
 }
+
+func TestAChangedRangeIsKeptAtOnceEvenWhileTheBookIsBusy(t *testing.T) {
+	ctx := context.Background()
+	im, _ := newImporter(t, &fakeSource{chapters: 30})
+	first, err := im.Import(ctx, fakeURL, ImportOptions{ToChapter: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	url, opts, err := im.linkOf(ctx, first.BookID)
+	if err != nil || !im.runner.acquire(url, opts.EditionID) {
+		t.Fatalf("hold the book busy: %v", err)
+	}
+
+	if err := im.StartRange(ctx, first.BookID, 1, 20); err != nil {
+		t.Fatal(err)
+	}
+	list, err := im.List(ctx)
+	if err != nil || len(list) != 1 || list[0].ToChapter != 20 {
+		t.Fatalf("the new range is not kept: %+v %v", list, err)
+	}
+}

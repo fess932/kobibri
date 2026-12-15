@@ -286,10 +286,14 @@ func (im *Importer) StartRange(ctx context.Context, bookID string, from, to int)
 	if err != nil {
 		return err
 	}
-	opts.FromChapter, opts.ToChapter = from, to
-	if !im.Start(ctx, url, opts) {
-		return errAlreadyRunning
+	if _, err := im.store.Writer().ExecContext(ctx, `
+		update web_imports set from_chapter = ?, to_chapter = ?
+		where source_book_id in (select id from source_books where book_id = ?)`, from, to, bookID); err != nil {
+		return err
 	}
+	opts.FromChapter, opts.ToChapter, opts.Rebuild, opts.noTranslation = from, to, true, true
+	im.Start(ctx, url, opts)
+	im.poke()
 	return nil
 }
 
