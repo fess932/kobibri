@@ -61,11 +61,12 @@ Not a journal. Short sentences, the non-obvious why, no preamble.
   router mode as `services.llama-cpp`, declared in `~/nixos-config/modules/nixos/llm.nix` on
   that host. Models are INI preset sections, and a section name is the model id. A model
   loads on the first request that names it (about 2 s), one at a time, and unloads after 10
-  minutes idle. `/v1/models` lists it even when unloaded. `gemma-4-12b-it` serves kobibri
-  on `:1234/v1`. Apply changes with `make switch` there; it needs sudo, so the owner runs it.
-  `KOBIBRI_TRANSLATE_URL` on the server names only this host (2026-12-15, owner): the LM Studio
-  at .42 served the same name with a weaker quantisation. The model name has to match
-  `/v1/models` exactly.
+  minutes idle. `/v1/models` lists it even when unloaded. It serves kobibri as
+  `gemma-4-12b-it-q6_k` on `:1234/v1`. Apply changes with `make switch` there; it needs sudo,
+  so the owner runs it.
+- `KOBIBRI_TRANSLATE_URL` keeps both .42 (LM Studio) and .100. The unique model name is what
+  picks the host: kobibri uses an address only if `/v1/models` lists that exact name, so the
+  LM Studio `gemma-4-12b-it` (a weaker quantisation) is skipped (owner, 2026-12-15).
 - A finished translation is never redone on its own: reading positions point into it. Source
   cleanup (novelkit) applies to chapters translated from then on. Better prompts or glossary
   checks reach old chapters only when the owner deliberately translates a book again.
