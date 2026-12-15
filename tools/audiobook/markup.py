@@ -1,120 +1,49 @@
-"""Split a translated chapter into narrator and character lines for a multi-voice TTS.
+"""Mark up a translated chapter for an audiobook: who voices each piece of text.
 
-usage: python3 markup.py chapter.json registry.json out.json [previous-markup.json]
+usage: python3 markup.py chapter.json out.json [registry.json [previous-markup.json]]
 
-registry.json is the book's character registry made by registry.py.
+Without a registry (the default, for a book read in one voice) no model names speakers: code tells
+narration from lines by the typography, and Gemma only spells out numbers.
+With one, Gemma names the speaker of each line, as below.
 
-previous-markup.json is the markup of the chapter before: its end and the story so far are
-shown to the model, as ntranslate does for translation.
+Code cuts paragraphs at dashes, «quotes» and <system messages>, fixes shouting capitals and
+sounds (*БАХ*). Gemma only names the speaker of each piece of a paragraph with dialogue, by
+number from the chapter's cast (from registry.py); paragraphs without dialogue are narration.
+Pieces of one speaker are glued back. Numbers are spelled out by Gemma in one request.
+previous-markup.json gives the story so far and the end of the chapter before, as ntranslate does.
 """
 import difflib, json, re, sys, urllib.request
 
 API = "http://127.0.0.1:1234/v1/chat/completions"
 MODEL = "gemma-4-12b-it-q6_k"
 NARRATOR = "Рассказчик"
-CHUNK = 10
-BEFORE = 8          # segments shown from before the paragraphs being marked up
+CHUNK = 60          # pieces per request
+BEFORE = 8          # labelled pieces shown from before
 STORY = 3           # summaries of previous chapters kept
 
-PROMPT = """You prepare a chapter of a Russian novel for an audiobook read by several voice actors.
+PROMPT = """Audiobook of a Russian novel: who voices each numbered piece?
 
-Characters of this book who may speak here (name, gender, who they are, other names the text uses):
-{cast}
-
-The story so far:
+Story so far:
 {story}
 
-What comes right before these paragraphs, already split, with its speakers:
-{before}
-
-Split every numbered paragraph below into segments, in order. A segment is either narration
-(speaker "{narrator}") or a line spoken or thought by one character. The speaker is the
-character's name exactly as listed above, even when the text calls them by another of their names.
-Only a character missing from the list gets a short role such as "Король", "Рыцарь", "Торговец".
-An AI or assistant that talks through a system screen is that character; "Система" is only an
-impersonal notification.
-A dialogue often goes on from what comes before: keep the same speakers unless the text says otherwise.
-
-Rules:
-- Keep the words and their order. Change only this:
-  - drop the dashes that open or interrupt a spoken line; the attribution ("— скомандовал король")
-    is narration and becomes its own segment;
-  - write every number in Russian words in the right case and gender ("18-й" -> "восемнадцатый",
-    "12 рыцарей" -> "двенадцать рыцарей", "S&W SD9" -> "Эс энд Вэ Эс Дэ девять");
-  - a word in CAPITALS gets normal case, keep the "!";
-  - a sound between asterisks ("*БАХ*", "*ПЛЮХ*") becomes narration "Бах!", "Плюх!";
-  - a thought in «» is that character's line, without the «».
-- A paragraph of only punctuation (".", "—…") gives no segments.
-- Never add or drop words beyond these rules.
-
-Paragraphs:
-{paragraphs}
-
-Answer with JSON only: {{"segments": [{{"p": <paragraph number>, "speaker": "<name>", "text": "<text>"}}]}}"""
-
-
-REVIEW = """Below is a chapter of a Russian novel split into numbered segments, each with the
-speaker who voices it in an audiobook. The speakers were assigned ten paragraphs at a time, so
-some are wrong. Read the whole chapter and correct them:
-- the speaker is a name exactly as listed below, never another name of that character;
-- a message, letter or recording by a character is voiced by that character, not by "{narrator}";
-- an AI or assistant that talks through a system screen is that character; only an impersonal
-  notification is "Система";
-- narration and attributions ("— сказал он") stay "{narrator}".
-
-Characters known in this book:
+Speakers:
+0 — narration, attributions ("сказал он"), quoted words nobody says aloud
 {cast}
 
-Segments:
-{segments}
+Just before:
+{before}
 
-Answer with JSON only, listing just the segments whose speaker must change:
-{{"changes": [{{"i": <segment number>, "speaker": "<right speaker>"}}]}}"""
+Text (¶ paragraph; unnumbered lines are context):
+{pieces}
 
+Answer JSON {{"s": {{"<piece>": <speaker number>}}}}. Someone not in the list: a short role as a string ("Рыцарь")."""
 
-def review(segments, cast_text):
-    listing = "\n".join(f"[{i}] {s['speaker']}: {s['text']}" for i, s in enumerate(segments))
-    prompt = REVIEW.format(narrator=NARRATOR, cast=cast_text, segments=listing)
-    for attempt in range(2):
-        try:
-            changes = ask(prompt, "changes", max_tokens=3000)
-        except Exception as e:
-            print(f"review: {e}", file=sys.stderr)
-            continue
-        out = [dict(s) for s in segments]
-        for c in changes:
-            if isinstance(c, dict) and isinstance(c.get("i"), int) and 0 <= c["i"] < len(out) and str(c.get("speaker", "")).strip():
-                out[c["i"]]["speaker"] = c["speaker"].strip()
-        print(f"review: {sum(a['speaker'] != b['speaker'] for a, b in zip(segments, out))} speakers changed", file=sys.stderr)
-        return out
-    return segments
+NUMBERS = """Write every number and unit in these Russian texts in words, in the right case and gender
+("60 см" -> "шестьдесят сантиметров"). Change nothing else.
 
+{texts}
 
-NUMBERS = """Rewrite this Russian text with every number and every unit written out in Russian words,
-in the right case and gender ("60 см" -> "шестьдесят сантиметров", "15 человек" -> "пятнадцать
-человек"). Change nothing else.
-
-{text}
-
-Answer with JSON only: {{"text": "<the text>"}}"""
-
-
-def spell_numbers(segments):
-    """Numbers the first pass left as digits; the voice model reads digits badly."""
-    out = []
-    for s in segments:
-        if re.search(r"\d", s["text"]):
-            try:
-                text = ask(NUMBERS.format(text=s["text"]), "text", max_tokens=1000)
-                if isinstance(text, str) and not re.search(r"\d", text) and faithful(s["text"], [{"text": text}]):
-                    print(f"numbers spelled: {s['text'][:60]} -> {text[:60]}", file=sys.stderr)
-                    s = {**s, "text": text}
-                else:
-                    print(f"numbers left as digits: {s['text'][:70]}", file=sys.stderr)
-            except Exception as e:
-                print(f"numbers: {e}", file=sys.stderr)
-        out.append(s)
-    return out
+Answer JSON {{"t": {{"<id>": "<text>"}}}}"""
 
 
 def ask(prompt, key="segments", max_tokens=6000):
@@ -178,55 +107,202 @@ def to_registry(segments, chars):
     return out
 
 
-def main(chapter_path, registry_path, out_path, previous_path=None):
+def fix_caps(text):
+    """A run of words in CAPITALS is shouting: normal case reads better. A lone capital word may be
+    an abbreviation (НАТО, ИИ) and stays."""
+    run = r"\b[А-ЯЁA-Z][А-ЯЁA-Z-]*\b(?:[\s,!?.…:;—-]+\b[А-ЯЁA-Z][А-ЯЁA-Z-]*\b)+"
+    def lower(m):
+        if len(re.findall(r"\w", m.group(0))) < 6:
+            return m.group(0)  # "Я И", "ИИ НАТО": too short to be shouting
+        low = re.sub(r"([.!?…]\s+)(\w)", lambda x: x.group(1) + x.group(2).upper(), m.group(0).lower())
+        opens = not re.search(r"\w", text[:m.start()]) or re.search(r"[.!?…]\s*$", text[:m.start()])
+        return low[0].upper() + low[1:] if opens else low
+    return re.sub(run, lower, text)
+
+
+def pieces(paragraph):
+    """Cut a paragraph at dashes, «quotes» and <system messages>; each piece keeps how it joins the one
+    before, so that pieces of one speaker can be glued back."""
+    t = paragraph.strip()
+    if not re.search(r"[^\W\d_]", t):
+        return []  # ".", "— …", "—-"
+    sound = re.fullmatch(r"\*([^*]+)\*", t)
+    if sound:
+        return [{"text": sound.group(1).strip().capitalize().rstrip("!") + "!", "join": " ", "fixed": NARRATOR}]
+    out = []
+    for n, part in enumerate(re.split(r"(<[^<>]*>|«[^«»]*»)", t)):
+        if n % 2:
+            subs, joins = [part[1:-1]], [" "]
+            kinds = ["system" if part.startswith("<") else "quote"]
+        else:
+            subs = re.split(r"(?:^|\s)[—–]\s+", part)
+            joins = [" "] + [" — "] * (len(subs) - 1)
+            kinds = ["plain"] + ["dash"] * (len(subs) - 1)
+        for sub, join, kind in zip(subs, joins, kinds):
+            sub = re.sub(r"[*<>]", "", sub).strip().lstrip("—–- ").strip()
+            if re.search(r"[^\W\d_]|\d", sub):
+                out.append({"text": fix_caps(sub), "join": join, "kind": kind})
+    return out
+
+
+def speech_marks(paragraph, pcs):
+    """Which pieces are said aloud, by Russian dialogue typography: a paragraph that opens with a dash
+    is a line; after a dash, the attribution follows a line that ended in , ! ? …, and the line goes on
+    after an attribution that ended in . or :; a «quote» is said after : or a sentence's end, else it
+    is a quotation inside narration; a <system message> is said."""
+    speech = paragraph.strip().startswith(("—", "–"))
+    out, prev = [], ""
+    for pc in pcs:
+        if pc.get("kind") == "system":
+            said = True
+        elif pc.get("kind") == "quote":
+            said = not prev or bool(re.search(r"[:.!?…]\s*$", prev))
+        elif pc.get("kind") == "dash" and out:
+            if speech and re.search(r"[,!?…]$", prev):
+                speech = False
+            elif not speech and re.search(r"[.:]$", prev):
+                speech = True
+            said = speech
+        else:
+            said = speech
+        out.append(said)
+        prev = pc["text"]
+    return out
+
+
+def mark_by_typography(paras):
+    """Narration and lines without a model: lines of neighbouring paragraphs take turns between two
+    speakers, so the voice changes its delivery at each turn of a dialogue."""
+    segs, turn, last_said = [], 0, -2
+    for i, p in enumerate(paras):
+        pcs = pieces(p)
+        marks = speech_marks(p, pcs) if i else [False] * len(pcs)  # the title is narration
+        if any(marks):
+            turn = turn + 1 if last_said == i - 1 else 0
+            last_said = i
+        for pc, said in zip(pcs, marks):
+            who = f"Реплика {'АБ'[turn % 2]}" if said and not pc.get("fixed") else NARRATOR
+            last = segs[-1] if segs else None
+            if last and last["p"] == i and last["speaker"] == who:
+                last["text"] += pc["join"] + pc["text"]
+            else:
+                segs.append({"p": i, "speaker": who, "text": pc["text"]})
+    return segs
+
+
+def dialogue(paragraph):
+    t = paragraph.strip()
+    return t.startswith(("—", "–")) or bool(re.search(r"[«<]|:\s*[—–]\s", t))
+
+
+def spell_numbers(segments):
+    """One request for every segment with digits; the voice model reads digits badly."""
+    todo = {str(i): s["text"] for i, s in enumerate(segments) if re.search(r"\d", s["text"])}
+    if not todo:
+        return segments
+    try:
+        got = ask(NUMBERS.format(texts="\n".join(f"[{i}] {t}" for i, t in todo.items())), "t", max_tokens=4000)
+    except Exception as e:
+        print(f"numbers: {e}", file=sys.stderr)
+        return segments
+    out = [dict(s) for s in segments]
+    for i, t in todo.items():
+        new = got.get(i) if isinstance(got, dict) else None
+        if isinstance(new, str) and not re.search(r"\d", new) and faithful(t, [{"text": new}]):
+            out[int(i)]["text"] = new
+        else:
+            print(f"numbers left as digits: {t[:70]}", file=sys.stderr)
+    return out
+
+
+def main(chapter_path, out_path, registry_path=None, previous_path=None):
     doc = json.load(open(chapter_path))
     if "doc" in doc:  # a chapter from the publish page
         paras = [doc["name"]] + ["".join(c.get("text", "") for c in p.get("content", [])) for p in doc["doc"]["content"]]
-    else:  # a chapter from the import job
-        paras = [doc["name"]] + doc["paragraphs"]
-    chars = json.load(open(registry_path))["characters"]
+    else:  # a chapter from the import job: its name lacks the number
+        title = doc["name"] if re.match(r"глава", doc["name"], re.I) or not doc.get("number") else f"Глава {doc['number']}. {doc['name']}"
+        paras = [title] + doc["paragraphs"]
     previous = json.load(open(previous_path)) if previous_path else {"segments": [], "story": []}
+    story_after = (previous.get("story", []) + ([doc["summary"]] if doc.get("summary") else []))[-STORY:]
+    if not registry_path:
+        segs = spell_numbers(mark_by_typography(paras))
+        json.dump({"name": doc["name"], "segments": segs, "story": story_after}, open(out_path, "w"), ensure_ascii=False, indent=1)
+        print(f"{len(segs)} segments", file=sys.stderr)
+        return
+    chars = json.load(open(registry_path))["characters"]
     cast = cast_of("\n".join(paras), chars, {s["speaker"] for s in previous["segments"][-BEFORE:]})
-    cast_text = cast_text_of(cast)
+    g = {"m": "м", "f": "ж"}
+    cast_text = "\n".join(f"{n} — {c['name']} ({g.get(c['gender'], '?')}) — {c['about']}"
+                          + (f"; также {', '.join(c['aliases'])}" if c["aliases"] else "") for n, c in enumerate(cast, 1))
     story = "\n".join(f"- {x}" for x in previous.get("story", [])[-STORY:]) or "- (the book begins here)"
 
-    result, fallbacks = [], 0
-    for start in range(0, len(paras), CHUNK):
-        part = {i: p for i, p in enumerate(paras[start:start + CHUNK], start) if re.search(r"\w", p)}
-        before = "\n".join(f"{s['speaker']}: {s['text']}" for s in (previous["segments"] + result)[-BEFORE:]) or "(nothing)"
-        prompt = PROMPT.format(cast=cast_text, narrator=NARRATOR, story=story, before=before,
-                               paragraphs="\n".join(f"[{i}] {p}" for i, p in part.items()))
-        segs = []
+    flat = [(i, pc) for i, p in enumerate(paras) for pc in pieces(p)]
+    labels = {k: NARRATOR for k, (i, pc) in enumerate(flat) if pc.get("fixed") or not dialogue(paras[i])}
+    asked = [k for k in range(len(flat)) if k not in labels]
+    missing = 0
+    for c in range(0, len(asked), CHUNK):
+        ks = asked[c:c + CHUNK]
+        while c + len(ks) < len(asked) and flat[asked[c + len(ks)]][0] == flat[ks[-1]][0]:
+            ks.append(asked[c + len(ks)])  # never cut a paragraph between requests
+        done = [{"speaker": labels[k], "text": flat[k][1]["text"]} for k in range(ks[0]) if k in labels]
+        before = "\n".join(f"{x['speaker']}: {x['text']}" for x in (previous["segments"] + done)[-BEFORE:]) or "(nothing)"
+        lines, shown = [], set()
+        for k in ks:
+            i = flat[k][0]
+            if i not in shown:
+                if i - 1 >= 0 and i - 1 not in shown and not dialogue(paras[i - 1]) and paras[i - 1].strip():
+                    lines.append(f"¶ {paras[i - 1][:300]}")
+                lines.append("¶")
+                shown.add(i)
+            lines.append(f"  [{k}] {flat[k][1]['text']}")
+        prompt = PROMPT.format(story=story, cast=cast_text, before=before, pieces="\n".join(lines))
+        got = {}
         for attempt in range(2):
             try:
-                segs = ask(prompt)
-                break
+                ans = ask(prompt, "s", max_tokens=1500)
+                got = {int(k): v for k, v in ans.items() if str(k).isdigit()}
+                if sum(k in got for k in ks) >= 0.9 * len(ks):
+                    break
             except Exception as e:
-                print(f"chunk {start}: {e}", file=sys.stderr)
-        by_p = {}
-        for s in segs:
-            if isinstance(s, dict) and s.get("text", "").strip() and s.get("p") in part:
-                by_p.setdefault(s["p"], []).append({"speaker": s.get("speaker") or NARRATOR, "text": s["text"].strip()})
-        for i, p in part.items():
-            got = by_p.get(i, [])
-            if not got or not faithful(p, got):
-                fallbacks += 1
-                print(f"paragraph {i}: kept as narration: {p[:70]}", file=sys.stderr)
-                got = [{"speaker": NARRATOR, "text": p}]
-            for s in got:
-                result.append({"p": i, **s})
-        print(f"paragraphs {start}-{start + CHUNK - 1} done", file=sys.stderr)
+                print(f"pieces {ks[0]}: {e}", file=sys.stderr)
+        for k in ks:
+            v = got.get(k)
+            if isinstance(v, int) and 1 <= v <= len(cast):
+                labels[k] = cast[v - 1]["name"]
+            elif isinstance(v, str) and v.strip() and not v.strip().isdigit():
+                labels[k] = v.strip()
+            else:
+                labels[k] = NARRATOR
+                missing += v is None
+        print(f"pieces {ks[0]}-{ks[-1]} done", file=sys.stderr)
 
-    json.dump(result, open(out_path + ".first.json", "w"), ensure_ascii=False, indent=1)
-    result = spell_numbers(to_registry(review(to_registry(result, chars), cast_text), chars))
-    story_after = (previous.get("story", []) + [doc["summary"]] if doc.get("summary") else previous.get("story", []))[-STORY:]
-    json.dump({"name": doc["name"], "cast": [c["name"] for c in cast], "segments": result, "fallbacks": fallbacks, "story": story_after},
+    segs = []
+    for k, (i, pc) in enumerate(flat):
+        last = segs[-1] if segs else None
+        if last and last["p"] == i and last["speaker"] == labels[k]:
+            last["text"] += pc["join"] + pc["text"]
+        else:
+            segs.append({"p": i, "speaker": labels[k], "text": pc["text"]})
+    segs = spell_numbers(to_registry(segs, chars))
+    json.dump({"name": doc["name"], "cast": [c["name"] for c in cast], "segments": segs, "story": story_after},
               open(out_path, "w"), ensure_ascii=False, indent=1)
-    lines = {}
-    for s in result:
-        lines[s["speaker"]] = lines.get(s["speaker"], 0) + 1
-    print(f"{len(result)} segments, {fallbacks} paragraphs kept as narration, speakers: {lines}", file=sys.stderr)
+    count = {}
+    for x in segs:
+        count[x["speaker"]] = count.get(x["speaker"], 0) + 1
+    print(f"{len(segs)} segments, {len(asked)} of {len(flat)} pieces asked, {missing} unanswered, speakers: {count}", file=sys.stderr)
+
+
+def selfcheck():
+    assert [x["text"] for x in pieces("— Помни. Мы — люди! — сказал он.")] == ["Помни. Мы", "люди!", "сказал он."]
+    assert pieces("*БАХ*")[0]["text"] == "Бах!" and pieces("— …") == []
+    assert fix_caps("— НЕ ПАРИСЬ С МАКИЯЖЕМ!") == "— Не парись с макияжем!" and fix_caps("Патроны НАТО.") == "Патроны НАТО."
+    p = "— Помни. Мы — люди! — сказал он. — Иди."
+    assert speech_marks(p, pieces(p)) == [True, True, False, True]
+    p = "Его «бомба» упала. Он сказал: «Ой!»"
+    assert speech_marks(p, pieces(p)) == [False, False, False, True]
+    assert dialogue("— Кто?") and dialogue("Он сказал: — Да.") and not dialogue("Он ушёл — навсегда.")
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:5])
+    selfcheck()
+    main(*sys.argv[1:5])  # chapter, out, [registry, [previous]]

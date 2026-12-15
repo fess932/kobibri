@@ -72,6 +72,10 @@ kobibri queue (one job at a time)
   - tests against a fake server.
 - [x] **One voice for the book** (`voice.py voice.wav`): the v1 clip, tags 0–3 in turn.
 - [ ] **Choosing the book's voice:** a few seeds of a neutral narration phrase, picked by ear.
+- [x] **Markup without a model for speakers** (the default): code tells narration from lines by
+      Russian dialogue typography, lines of neighbouring paragraphs alternate two tags, Gemma
+      only spells out numbers (one request per chapter). Chapter 1: 70 s, against 16 min when
+      Gemma rewrote the whole text. Naming speakers stays behind `registry.json`.
 - [x] **Markup quality is measured:** `eval.py` against `gold/` (who speaks each line, no book
       text). With one voice a wrong speaker costs little, but dialogue turns and numbers still
       matter.
