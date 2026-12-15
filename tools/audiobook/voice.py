@@ -11,7 +11,7 @@ server: a llama-server with Drama 3 (default http://127.0.0.1:4700); it needs th
 import base64, io, json, os, sys, urllib.request, wave
 
 CHUNK_CHARS = 900
-MAX_VOICES = 3          # a reference holds 30 s, about three samples
+MAX_VOICES = 5          # a reference holds 30 s: five samples of about 5 s
 CHARS_PER_SECOND = 14
 
 

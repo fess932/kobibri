@@ -15,7 +15,8 @@ translation. Voicing is off unless switched on for a book. The audio lives in re
   - A bank voice is a seed whose sample phrase is in the right grammatical gender ("я сам видел" /
     "я сама видела"). A pitch measure checks it: male about 85–155 Hz, female 165–255 Hz.
   - Each character keeps one voice for the whole book (`voices.json`).
-  - Each part's reference is made of the samples of the speakers in that part, three at most.
+  - Each part's reference is made of the samples of the speakers in that part, five at most: a
+    reference holds 30 s, so a sample is about 5 s.
 - **Markup:** done by the LLM that already translates (Gemma 4 12B). It splits narration from
   lines, names the speaker and spells numbers.
 - **One GPU, one model at a time.** llama-server already runs as a router with `--models-max 1`.
@@ -71,6 +72,13 @@ kobibri queue (one job at a time)
   - Pitch, tempo and pitch spread are measured for each bank voice.
   - Matching rules: gender as a filter; the main characters get the most different voices; minor
     characters share a voice only if they never meet in one scene.
+- [ ] **A character's voice is born from their own line.**
+  - Gemma picks a line of the character: 60–80 characters (about 5 s), typical of them but not a
+    shout, since a reference is copied with its delivery. Grammatical gender in it helps.
+  - Drama reads it with 4–6 seeds; the pitch measure drops the wrong gender and voices too close to
+    other main characters.
+  - The best take stays with the character for the book. A character with no line that long takes a
+    bank voice of their gender.
 - [ ] **Steady speakers across a book.** Gemma 12B gives the same character different names
       from run to run ("Предок" one time, "мистер" the next). Fix it in the library:
   - keep a speaker registry per book;
