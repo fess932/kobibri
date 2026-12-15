@@ -111,7 +111,9 @@ h1 { font-size: 1.75rem; letter-spacing: -0.01em; }
 h2 { font-size: 1.15rem; }
 h3 { font-size: 1rem; }
 
-/* ---- Shell: a narrow spine on the left, content in a bounded column ---- */
+/* ---- Shell: a narrow spine on the left, content across the rest ----
+   The content takes the whole width; prose keeps its own measure (62ch), so
+   only grids and tables grow with the screen. */
 
 .shell { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 100vh; }
 
@@ -171,7 +173,7 @@ h3 { font-size: 1rem; }
   text-decoration: underline; text-underline-offset: 2px;
 }
 
-.main { padding: 30px 34px 72px; max-width: 1140px; width: 100%; }
+.main { padding: 30px 34px 72px; width: 100%; min-width: 0; }
 
 /* ---- Sub-navigation ----
    The overview, the books and the series share one place in the spine and
@@ -404,7 +406,7 @@ form.htmx-request { cursor: progress; }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(clamp(120px, 10vw, 180px), 1fr));
   gap: 20px 16px;
 }
 .book { display: flex; flex-direction: column; gap: 7px; }
@@ -549,6 +551,8 @@ tr.is-missing td { color: var(--ink-faint); }
   .spine-foot { margin-top: 0; margin-left: auto; flex-direction: row; align-items: center; gap: 12px; }
   .signout { flex-direction: row; align-items: center; gap: 10px; }
   .main { padding: 20px 16px 56px; }
+  .subnav { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+  .filters .field { flex: 1 1 140px; }
   .book-detail { grid-template-columns: 1fr; }
   .book-detail .cover { max-width: 180px; }
   .reader-page { height: 70vh; }

@@ -43,17 +43,25 @@ type queueRow struct {
 const importHistoryShown = 50
 
 const (
-	importsTracked = ""
-	importsAdd     = "add"
-	importsHistory = "history"
+	importsTranslating = ""
+	importsWeb         = "web"
+	importsAdd         = "add"
+	importsHistory     = "history"
 )
 
 func importsTab(r *http.Request) string {
 	switch tab := r.URL.Query().Get("tab"); tab {
-	case importsAdd, importsHistory:
+	case importsWeb, importsAdd, importsHistory:
 		return tab
 	}
-	return importsTracked
+	return importsTranslating
+}
+
+func importsNav(tab string) string {
+	if tab == importsTranslating {
+		return "imports"
+	}
+	return "imports-" + tab
 }
 
 func (s *Server) handleImportPause(w http.ResponseWriter, r *http.Request) {
@@ -249,7 +257,7 @@ func (s *Server) renderImports(w http.ResponseWriter, r *http.Request,
 	}
 
 	s.render(w, r, "imports.gohtml", page{
-		Title: T(langOf(r), "imports.title"), Nav: "imports",
+		Title: T(langOf(r), "imports.title"), Nav: importsNav(tab),
 		Flash: flash, Error: errMsg, Data: data,
 	})
 }
@@ -273,6 +281,9 @@ func (s *Server) fillLiveImports(ctx context.Context, data *importsData) {
 			data.Running[i].Pausing = it.Paused
 		}
 	}
+	if data.Tab == importsTranslating || data.Tab == importsWeb {
+		data.Imported, data.Running = splitByTranslation(data.Imported, data.Running, data.Tab == importsTranslating)
+	}
 	if queue, err := s.imports.TranslationQueue(ctx); err == nil {
 		for _, it := range queue {
 			row := queueRow{Imported: it, Left: it.Translation.Total - it.Translation.Translated}
@@ -285,6 +296,28 @@ func (s *Server) fillLiveImports(ctx context.Context, data *importsData) {
 	if history, err := s.imports.Events(ctx, importHistoryShown); err == nil {
 		data.History = history
 	}
+}
+
+func splitByTranslation(imported []webimport.Imported, running []webimport.Status, translating bool) ([]webimport.Imported, []webimport.Status) {
+	isTranslation := map[string]bool{}
+	var keptImported []webimport.Imported
+	for _, it := range imported {
+		isTranslation[it.URL+"#"+it.EditionID] = it.Translation != nil
+		if (it.Translation != nil) == translating {
+			keptImported = append(keptImported, it)
+		}
+	}
+	var keptRunning []webimport.Status
+	for _, st := range running {
+		translation, known := isTranslation[st.URL+"#"+st.EditionID]
+		if !known {
+			translation = st.Phase != ""
+		}
+		if translation == translating {
+			keptRunning = append(keptRunning, st)
+		}
+	}
+	return keptImported, keptRunning
 }
 
 func (s *Server) handleTranslationMove(up bool) http.HandlerFunc {

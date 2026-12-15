@@ -42,11 +42,9 @@
            page instead. `libraryNav` is what decides both, in one place. */}}
       <li><a href="/" {{if libraryNav .Nav}}aria-current="page"{{end}}>{{t .Lang "nav.library"}}</a></li>
       <li><a href="/stats" {{if eq .Nav "stats"}}aria-current="page"{{end}}>{{t .Lang "nav.stats"}}</a></li>
-      <li><a href="/uploads" {{if eq .Nav "uploads"}}aria-current="page"{{end}}>{{t .Lang "nav.uploads"}}</a></li>
-      <li><a href="/imports" {{if eq .Nav "imports"}}aria-current="page"{{end}}>{{t .Lang "nav.imports"}}</a></li>
+      <li><a href="/imports" {{if incomingNav .Nav}}aria-current="page"{{end}}>{{t .Lang "nav.incoming"}}</a></li>
       <li><a href="/devices" {{if eq .Nav "devices"}}aria-current="page"{{end}}>{{t .Lang "nav.readers"}}</a></li>
       {{if .User.IsAdmin}}
-      <li><a href="/sources" {{if eq .Nav "sources"}}aria-current="page"{{end}}>{{t .Lang "nav.sources"}}</a></li>
       <li><a href="/users" {{if eq .Nav "users"}}aria-current="page"{{end}}>{{t .Lang "nav.people"}}</a></li>
       {{end}}
     </ul>
@@ -69,6 +67,16 @@
       <a href="/" {{if eq .Nav "dashboard"}}aria-current="page"{{end}}>{{t .Lang "nav.overview"}}</a>
       <a href="/library" {{if eq .Nav "library"}}aria-current="page"{{end}}>{{t .Lang "nav.books"}}</a>
       <a href="/series" {{if eq .Nav "series"}}aria-current="page"{{end}}>{{t .Lang "nav.series"}}</a>
+    </nav>
+    {{end}}
+    {{if incomingNav .Nav}}
+    <nav class="subnav" aria-label="{{t .Lang "nav.incoming"}}">
+      <a href="/imports" {{if eq .Nav "imports"}}aria-current="page"{{end}}>{{t .Lang "incoming.translating"}}</a>
+      <a href="/imports?tab=web" {{if eq .Nav "imports-web"}}aria-current="page"{{end}}>{{t .Lang "incoming.downloading"}}</a>
+      <a href="/uploads" {{if eq .Nav "uploads"}}aria-current="page"{{end}}>{{t .Lang "nav.uploads"}}</a>
+      {{if .User.IsAdmin}}<a href="/sources" {{if eq .Nav "sources"}}aria-current="page"{{end}}>{{t .Lang "incoming.synced"}}</a>{{end}}
+      <a href="/imports?tab=add" {{if eq .Nav "imports-add"}}aria-current="page"{{end}}>+ {{t .Lang "incoming.add"}}</a>
+      <a href="/imports?tab=history" {{if eq .Nav "imports-history"}}aria-current="page"{{end}}>{{t .Lang "imports.history"}}</a>
     </nav>
     {{end}}
     {{if .Flash}}<p class="note note-ok" role="status">{{.Flash}}</p>{{end}}

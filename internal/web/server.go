@@ -275,6 +275,11 @@ func (s *Server) publicBase(r *http.Request) string {
 // redirect sends the browser back with a message, so a POST never leaves a
 // resubmittable page in history.
 func redirect(w http.ResponseWriter, r *http.Request, path, ok, errMsg string) {
+	if path == "/imports" {
+		if ref, err := url.Parse(r.Referer()); err == nil && ref.Path == "/imports" && ref.Query().Get("tab") == importsWeb {
+			path += "?tab=" + importsWeb
+		}
+	}
 	q := url.Values{}
 	if ok != "" {
 		q.Set("ok", ok)
@@ -328,6 +333,9 @@ func templateFuncs() template.FuncMap {
 		// top ask this, so which pages belong together is decided once.
 		"libraryNav": func(nav string) bool {
 			return nav == "dashboard" || nav == "library" || nav == "series"
+		},
+		"incomingNav": func(nav string) bool {
+			return nav == "uploads" || nav == "sources" || strings.HasPrefix(nav, "imports")
 		},
 		"hm":        humanMinutes,
 		"rate":      func(v float64) int { return int(v + 0.5) },

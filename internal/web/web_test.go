@@ -1045,7 +1045,10 @@ func TestATrackedBookCanBePausedAndResumed(t *testing.T) {
 
 	pause := `action="/imports/` + e.bookID + `/pause"`
 	resume := `action="/imports/` + e.bookID + `/resume"`
-	if _, body := e.get("/imports"); !strings.Contains(body, pause) || strings.Contains(body, resume) {
+	if _, body := e.get("/imports"); strings.Contains(body, pause) {
+		t.Error("a book that is not a translation shows under Translating")
+	}
+	if _, body := e.get("/imports?tab=web"); !strings.Contains(body, pause) || strings.Contains(body, resume) {
 		t.Fatal("a running book does not offer Pause")
 	}
 
@@ -1069,7 +1072,7 @@ func TestATrackedBookCanBePausedAndResumed(t *testing.T) {
 	if !paused() {
 		t.Fatal("Pause did not pause")
 	}
-	if _, body := e.get("/imports"); !strings.Contains(body, resume) || strings.Contains(body, pause) {
+	if _, body := e.get("/imports?tab=web"); !strings.Contains(body, resume) || strings.Contains(body, pause) {
 		t.Fatal("a paused book does not offer Resume")
 	}
 

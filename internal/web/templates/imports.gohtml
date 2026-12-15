@@ -15,11 +15,6 @@
 <p class="empty">{{t $L "imports.disabled"}}</p>
 {{else}}
 
-<nav class="subnav" aria-label="{{t $L "imports.title"}}">
-  <a href="/imports" {{if eq $d.Tab ""}}aria-current="page"{{end}}>{{t $L "imports.imported"}}{{if $d.Imported}} · {{len $d.Imported}}{{end}}</a>
-  <a href="/imports?tab=add" {{if eq $d.Tab "add"}}aria-current="page"{{end}}>{{t $L "imports.tabAdd"}}</a>
-  <a href="/imports?tab=history" {{if eq $d.Tab "history"}}aria-current="page"{{end}}>{{t $L "imports.history"}}</a>
-</nav>
 
 {{if eq $d.Tab "add"}}
 <section class="card">
@@ -191,7 +186,7 @@
 </section>
 {{end}}
 
-{{if $d.Queue}}
+{{if and $d.Queue (eq $d.Tab "")}}
 <section class="card" id="translation-queue">
   <div class="card-head"><div><h2>{{t $L "queue.title"}}</h2><p>{{t $L "queue.lede"}}</p></div></div>
   <div class="table-wrap">
