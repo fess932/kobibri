@@ -36,6 +36,8 @@ type Publication struct {
 
 type PublishedChapter struct {
 	Index  int
+	Volume string
+	Number string
 	Title  string
 	Done   bool
 	Queued bool
@@ -96,7 +98,7 @@ func (im *Importer) Publication(ctx context.Context, bookID string) (*Publicatio
 			pub.Queued++
 		}
 		pub.Chapters = append(pub.Chapters, PublishedChapter{
-			Index: ch.Index, Title: ch.Title(), Done: ch.Done, Queued: queued,
+			Index: ch.Index, Volume: ch.Volume, Number: ch.Number, Title: ch.Title(), Done: ch.Done, Queued: queued,
 		})
 	}
 	return pub, nil

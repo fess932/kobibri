@@ -353,6 +353,8 @@ var catalog = map[string]map[Lang]string{
 	"publish.genresHint":      {LangEN: "As the source lists them, with the Russian name beside each; pick the nearest in the site's own list.", LangRU: "Как их указывает источник, рядом русское название; выбирайте ближайшее из списка сайта."},
 	"publish.description":     {LangEN: "Description", LangRU: "Описание"},
 	"publish.source":          {LangEN: "Source", LangRU: "Источник"},
+	"publish.siteFeed":        {LangEN: "Chapters for the ranobelib upload", LangRU: "Главы для заливки на ranobelib"},
+	"publish.siteFeedHint":    {LangEN: "Readable from ranobelib.me without signing in, for a day or so. Opening this page again gives a fresh link.", LangRU: "Читается со страниц ranobelib.me без входа, примерно сутки. Открой страницу заново, чтобы получить свежую ссылку."},
 	"publish.cover":           {LangEN: "Cover", LangRU: "Обложка"},
 	"publish.download":        {LangEN: "Download chapters (ZIP)", LangRU: "Скачать главы (ZIP)"},
 	"publish.downloadHint":    {LangEN: "One .txt file per translated chapter: the heading, then the paragraphs with a blank line between them. Also info.txt with the details above, and the cover.", LangRU: "По файлу .txt на каждую переведённую главу: заголовок, затем абзацы через пустую строку. Ещё info.txt с данными выше и обложка."},

@@ -48,6 +48,11 @@
       <label for="pub-info">info.txt</label>
       <textarea id="pub-info" rows="8" readonly class="mono">{{$d.Info}}</textarea>
     </div>
+    <div class="field">
+      <label for="pub-chapters">{{t $L "publish.siteFeed"}}</label>
+      <input id="pub-chapters" type="text" readonly class="mono" value="{{$d.Chapters}}">
+      <p class="hint">{{t $L "publish.siteFeedHint"}}</p>
+    </div>
   </div>
 </section>
 

@@ -186,6 +186,8 @@ func (s *Server) Mount() http.Handler {
 	mux.HandleFunc("POST /imports/token", s.requireAdmin(s.emits(s.handleImportToken, events.Imports)))
 	mux.HandleFunc("GET /imports/{id}/publish", s.requireLogin(s.handlePublish))
 	mux.HandleFunc("GET /imports/{id}/publish/chapters.zip", s.requireLogin(s.handlePublishZip))
+	mux.HandleFunc("GET /imports/{id}/publish/{pass}/chapters.json", s.handleSiteChapters)
+	mux.HandleFunc("GET /imports/{id}/publish/{pass}/chapters/{file}", s.handleSiteChapter)
 	mux.HandleFunc("POST /imports/{id}/chapters/{index}/retranslate", s.requireLogin(s.emits(s.handleRetranslate, events.Imports)))
 
 	mux.HandleFunc("GET /devices", s.requireLogin(s.handleDevices))

@@ -7,17 +7,20 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/fess932/ntranslate/source"
 
 	"github.com/fess932/kobibri/internal/httpx"
+	"github.com/fess932/kobibri/internal/store"
 	"github.com/fess932/kobibri/internal/webimport"
 )
 
 type publishData struct {
-	Pub    *webimport.Publication
-	Genres []genreName
-	Info   string
+	Pub      *webimport.Publication
+	Genres   []genreName
+	Info     string
+	Chapters string
 }
 
 type genreName struct {
@@ -128,7 +131,11 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	genres := genreNames(pub.Genres)
 	s.render(w, r, "publish.gohtml", page{
 		Title: T(lang, "publish.title") + " · " + pub.Title, Nav: "imports",
-		Data: publishData{Pub: pub, Genres: genres, Info: publicationInfo(lang, pub, genres)},
+		Data: publishData{
+			Pub: pub, Genres: genres, Info: publicationInfo(lang, pub, genres),
+			Chapters: s.publicBase(r) + "/imports/" + pub.BookID + "/publish/" +
+				newReadPass(pub.BookID, userFrom(r.Context()).ID, time.Now()) + "/chapters.json",
+		},
 	})
 }
 
@@ -167,4 +174,138 @@ func (s *Server) handleRetranslate(w http.ResponseWriter, r *http.Request) {
 	default:
 		redirect(w, r, back, "flash.retranslateQueued", "")
 	}
+}
+
+const ranobelibOrigin = "https://ranobelib.me"
+
+type siteChapter struct {
+	Index  int       `json:"index"`
+	Volume string    `json:"volume"`
+	Number string    `json:"number"`
+	Name   string    `json:"name"`
+	Done   bool      `json:"done"`
+	Queued bool      `json:"queued"`
+	Doc    *editNode `json:"doc,omitempty"`
+}
+
+type editNode struct {
+	Type    string     `json:"type"`
+	Text    string     `json:"text,omitempty"`
+	Content []editNode `json:"content,omitempty"`
+}
+
+func editorDoc(paragraphs []string) *editNode {
+	doc := &editNode{Type: "doc", Content: []editNode{}}
+	for _, p := range paragraphs {
+		para := editNode{Type: "paragraph"}
+		for i, line := range strings.Split(p, "\n") {
+			if i > 0 {
+				para.Content = append(para.Content, editNode{Type: "hardBreak"})
+			}
+			if line = strings.TrimSpace(line); line != "" {
+				para.Content = append(para.Content, editNode{Type: "text", Text: line})
+			}
+		}
+		doc.Content = append(doc.Content, para)
+	}
+	return doc
+}
+
+func siteHeading(number, name string, index int) (string, string) {
+	if number == "" {
+		number = strconv.Itoa(index)
+	}
+	if name = strings.TrimSpace(name); name != "" {
+		return number, "Глава " + number + ". " + name
+	}
+	return number, "Глава " + number
+}
+
+func volumeOrFirst(v string) string {
+	if v == "" {
+		return "1"
+	}
+	return v
+}
+
+func (s *Server) chaptersPassOK(w http.ResponseWriter, r *http.Request) bool {
+	userID, ok := readPassUser(r.PathValue("pass"), r.PathValue("id"), time.Now())
+	if ok && s.imports != nil {
+		user, err := store.GetUser(r.Context(), s.store.Reader(), userID)
+		ok = err == nil && !user.Disabled
+	}
+	if !ok || s.imports == nil {
+		http.NotFound(w, r)
+		return false
+	}
+	w.Header().Set("Access-Control-Allow-Origin", ranobelibOrigin)
+	w.Header().Set("Cache-Control", "no-store")
+	return true
+}
+
+func (s *Server) publishFailed(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, webimport.ErrNotImported) || errors.Is(err, webimport.ErrNotTranslation) {
+		http.NotFound(w, r)
+		return
+	}
+	slog.Error("serving chapters for a site", "book", r.PathValue("id"), "err", err)
+	http.Error(w, "", http.StatusInternalServerError)
+}
+
+func (s *Server) handleSiteChapters(w http.ResponseWriter, r *http.Request) {
+	if !s.chaptersPassOK(w, r) {
+		return
+	}
+	pub, err := s.imports.Publication(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.publishFailed(w, r, err)
+		return
+	}
+	out := make([]siteChapter, 0, len(pub.Chapters))
+	for _, ch := range pub.Chapters {
+		number, _ := siteHeading(ch.Number, "", ch.Index)
+		out = append(out, siteChapter{
+			Index: ch.Index, Volume: volumeOrFirst(ch.Volume), Number: number,
+			Name: ch.Title, Done: ch.Done, Queued: ch.Queued,
+		})
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleSiteChapter(w http.ResponseWriter, r *http.Request) {
+	if !s.chaptersPassOK(w, r) {
+		return
+	}
+	index, err := strconv.Atoi(strings.TrimSuffix(r.PathValue("file"), ".json"))
+	if err != nil || !strings.HasSuffix(r.PathValue("file"), ".json") {
+		http.NotFound(w, r)
+		return
+	}
+	bookID := r.PathValue("id")
+	pub, err := s.imports.Publication(r.Context(), bookID)
+	if err != nil {
+		s.publishFailed(w, r, err)
+		return
+	}
+	texts, err := s.imports.ChapterTexts(r.Context(), bookID, index, index)
+	if err != nil {
+		s.publishFailed(w, r, err)
+		return
+	}
+	if len(texts) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	t := texts[0]
+	number, name := siteHeading(t.Number, t.Name, t.Index)
+	ch := siteChapter{
+		Index: t.Index, Volume: volumeOrFirst(t.Volume), Number: number, Name: name,
+		Done: true, Doc: editorDoc(t.Paragraphs),
+	}
+	for _, c := range pub.Chapters {
+		if c.Index == index {
+			ch.Queued = c.Queued
+		}
+	}
+	httpx.WriteJSON(w, http.StatusOK, ch)
 }
