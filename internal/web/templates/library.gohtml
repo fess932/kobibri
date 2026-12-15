@@ -56,13 +56,7 @@
   {{range $d.Rows}}{{template "book-card" (dict "Lang" $L "B" .)}}{{end}}
 </div>
 
-{{if gt $d.Pages 1}}
-<div class="pager">
-  {{if $d.PrevHref}}<a class="btn btn-sm" href="{{$d.PrevHref}}">← {{t $L "library.previous"}}</a>{{end}}
-  <span>{{t $L "library.page"}} {{$d.Page}} {{t $L "library.of"}} {{$d.Pages}}</span>
-  {{if $d.NextHref}}<a class="btn btn-sm" href="{{$d.NextHref}}">{{t $L "library.next"}} →</a>{{end}}
-</div>
-{{end}}
+{{template "pager" (dict "L" $L "P" $d.Pager)}}
 
 {{else}}
 <p class="empty">

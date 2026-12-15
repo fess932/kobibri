@@ -44,7 +44,7 @@ func (e Event) Added() int { return e.After - e.Before }
 // eventHistory is how many entries one book keeps. A serial checked every few
 // hours for years would otherwise grow a row per new chapter forever, and
 // nobody reads past the last screenful.
-const eventHistory = 200
+const eventHistory = 1000
 
 func (im *Importer) addEvent(ctx context.Context, sourceBookID int64, e Event) {
 	defer im.events.Publish(events.Imports)

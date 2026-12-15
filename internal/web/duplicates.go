@@ -8,6 +8,7 @@ import (
 )
 
 type duplicatesData struct {
+	Pager    pager
 	Suspects []ingest.Duplicate
 }
 
@@ -18,9 +19,10 @@ func (s *Server) handleDuplicates(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	shown, pg := paginate(r, suspects)
 	s.render(w, r, "duplicates.gohtml", page{
 		Title: T(langOf(r), "dupes.title"), Nav: "library",
-		Data: duplicatesData{Suspects: suspects}})
+		Data: duplicatesData{Suspects: shown, Pager: pg}})
 }
 
 func (s *Server) handleSplit(w http.ResponseWriter, r *http.Request) {

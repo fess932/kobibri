@@ -454,17 +454,12 @@ func (s *Server) prewarm() {
 // Library
 
 type libraryData struct {
-	Rows     []store.LibraryRow
-	Total    int
-	Query    store.LibraryQuery
-	Sources  []*store.Source
-	Page     int
-	Pages    int
-	PrevHref string
-	NextHref string
+	Rows    []store.LibraryRow
+	Total   int
+	Query   store.LibraryQuery
+	Sources []*store.Source
+	Pager   pager
 }
-
-const libraryPageSize = 48
 
 func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 	q := store.LibraryQuery{
@@ -473,7 +468,7 @@ func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 		// Newest first by default: what someone came to look at is nearly always
 		// what just arrived, and alphabetical order buries it.
 		Sort:  r.URL.Query().Get("sort"),
-		Limit: libraryPageSize,
+		Limit: pageSize,
 	}
 	if q.Sort == "" {
 		q.Sort = store.SortNewest
@@ -485,11 +480,7 @@ func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 		q.ProgressFor = user.ID
 	}
 
-	pageNum, _ := strconv.Atoi(r.URL.Query().Get("page"))
-	if pageNum < 1 {
-		pageNum = 1
-	}
-	q.Offset = (pageNum - 1) * libraryPageSize
+	q.Offset = (pageNumber(r) - 1) * pageSize
 
 	rows, total, err := store.ListLibrary(r.Context(), s.store.Reader(), q)
 	if err != nil {
@@ -502,19 +493,7 @@ func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pages := (total + libraryPageSize - 1) / libraryPageSize
-	data := libraryData{Rows: rows, Total: total, Query: q, Sources: sources,
-		Page: pageNum, Pages: pages}
-
-	base := r.URL.Query()
-	if pageNum > 1 {
-		base.Set("page", strconv.Itoa(pageNum-1))
-		data.PrevHref = "/library?" + base.Encode()
-	}
-	if pageNum < pages {
-		base.Set("page", strconv.Itoa(pageNum+1))
-		data.NextHref = "/library?" + base.Encode()
-	}
+	data := libraryData{Rows: rows, Total: total, Query: q, Sources: sources, Pager: newPager(r, total)}
 
 	s.render(w, r, "library.gohtml", page{Title: T(langOf(r), "library.title"), Nav: "library", Data: data})
 }
@@ -851,6 +830,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 // Series
 
 type seriesListData struct {
+	Pager  pager
 	Rows   []store.SeriesRow
 	Search string
 	// Mode says whether series currently become shelves on a reader, so the
@@ -886,7 +866,8 @@ func (s *Server) handleSeries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data := seriesListData{Rows: rows, Search: q.Search,
+	rows, pg := paginate(r, rows)
+	data := seriesListData{Rows: rows, Search: q.Search, Pager: pg,
 		Mode: ingest.CollectionsMode(r.Context(), s.store.Reader())}
 	s.render(w, r, "series.gohtml",
 		page{Title: T(langOf(r), "series.title"), Nav: "series", Data: data})

@@ -53,6 +53,7 @@
   </div>
 </section>
 {{end}}
+  {{template "pager" (dict "L" $L "P" $d.Pager)}}
 
 <p class="hint">{{t $L "dupes.splitHint"}}</p>
 {{else}}

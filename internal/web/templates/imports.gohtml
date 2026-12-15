@@ -129,7 +129,7 @@
 {{$d := .Data}}
 {{$csrf := .CSRF}}
 {{$L := .Lang}}
-<div id="imports-live" hx-get="/imports{{if $d.Tab}}?tab={{$d.Tab}}{{end}}" hx-trigger="imports from:body" hx-select="#imports-live" hx-swap="outerMorph">
+<div id="imports-live" hx-get="{{or $d.Live "/imports"}}" hx-trigger="imports from:body" hx-select="#imports-live" hx-swap="outerMorph">
 
 {{if eq $d.Tab "history"}}
 {{template "imports-history" .}}
@@ -297,6 +297,7 @@
       </tbody>
     </table>
   </div>
+  {{template "pager" (dict "L" $L "P" $d.Pager)}}
   {{else}}
   <div class="card-body"><p class="empty">{{t $L "imports.none"}}</p></div>
   {{end}}
@@ -345,6 +346,7 @@
       </tbody>
     </table>
   </div>
+  {{template "pager" (dict "L" $L "P" $d.Pager)}}
   {{else}}
   <div class="card-body"><p class="empty">{{t $L "imports.noHistory"}}</p></div>
   {{end}}

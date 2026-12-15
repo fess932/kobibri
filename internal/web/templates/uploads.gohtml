@@ -76,6 +76,7 @@
       </tbody>
     </table>
   </div>
+  {{template "pager" (dict "L" $L "P" $d.Pager)}}
   <div class="card-body"><p class="hint">{{t $L "uploads.removeHint"}}</p></div>
   {{else}}
   <div class="card-body"><p class="empty">{{t $L "uploads.none"}}</p></div>

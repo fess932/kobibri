@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -11,7 +12,10 @@ import (
 )
 
 type importsData struct {
-	Tab string
+	Pager pager
+	// Live is where the live part of the page reloads itself from, page and all.
+	Live string
+	Tab  string
 	// Link is what the person typed, kept so the form does not empty itself.
 	Link string
 	From int
@@ -40,7 +44,7 @@ type queueRow struct {
 
 // importHistoryShown is how much of the history one page carries. Long enough
 // to cover a fortnight of a few serials, short enough to read.
-const importHistoryShown = 50
+const importHistoryShown = 2000
 
 const (
 	importsTranslating = ""
@@ -251,9 +255,24 @@ func (s *Server) renderImports(w http.ResponseWriter, r *http.Request,
 		Tab: tab, Link: link, From: chapters.FromChapter, To: chapters.ToChapter,
 		Editions: editions, Enabled: s.imports != nil,
 	}
+	data.Live = "/imports"
+	if q := r.URL.Query(); q.Get("tab") != "" || q.Get("page") != "" {
+		live := url.Values{}
+		for _, k := range []string{"tab", "page"} {
+			if v := q.Get(k); v != "" {
+				live.Set(k, v)
+			}
+		}
+		data.Live += "?" + live.Encode()
+	}
 	if s.imports != nil {
 		data.HasToken = s.imports.HasToken()
 		s.fillLiveImports(r.Context(), &data)
+		if tab == importsHistory {
+			data.History, data.Pager = paginate(r, data.History)
+		} else {
+			data.Imported, data.Pager = paginate(r, data.Imported)
+		}
 	}
 
 	s.render(w, r, "imports.gohtml", page{

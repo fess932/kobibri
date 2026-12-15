@@ -13,6 +13,7 @@ import (
 const heatmapWeeks = 53
 
 type statsData struct {
+	Pager   pager
 	Stats   store.ReaderStats
 	Weeks   []statsWeek
 	Hours   []statsHour
@@ -59,6 +60,7 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		Books:   stats.TopBooks,
 		HasData: stats.Reports > 0,
 	}
+	data.Books, data.Pager = paginate(r, data.Books)
 	data.Weeks, data.PeakDay = heatmap(stats.Days, time.Now())
 	data.Hours, data.Busiest = hours(stats.ByHour)
 

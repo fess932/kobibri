@@ -46,6 +46,7 @@
   </article>
   {{end}}
 </div>
+{{template "pager" (dict "L" $L "P" $d.Pager)}}
 {{else}}
 <p class="empty">{{if $d.Search}}{{t $L "series.noneFound"}}{{else}}{{t $L "series.none"}}{{end}}</p>
 {{end}}

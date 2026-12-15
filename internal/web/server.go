@@ -275,10 +275,8 @@ func (s *Server) publicBase(r *http.Request) string {
 // redirect sends the browser back with a message, so a POST never leaves a
 // resubmittable page in history.
 func redirect(w http.ResponseWriter, r *http.Request, path, ok, errMsg string) {
-	if path == "/imports" {
-		if ref, err := url.Parse(r.Referer()); err == nil && ref.Path == "/imports" && ref.Query().Get("tab") == importsWeb {
-			path += "?tab=" + importsWeb
-		}
+	if !strings.Contains(path, "?") {
+		path = keepListPage(r, path)
 	}
 	q := url.Values{}
 	if ok != "" {

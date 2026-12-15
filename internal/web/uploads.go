@@ -11,6 +11,7 @@ import (
 )
 
 type uploadsData struct {
+	Pager    pager
 	Items    []upload.Item
 	Accepted string
 	// HasCalibre says whether the formats this server cannot convert by itself
@@ -34,7 +35,7 @@ func (s *Server) handleUploads(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		data.Items = items
+		data.Items, data.Pager = paginate(r, items)
 	}
 	s.render(w, r, "uploads.gohtml", page{
 		Title: T(langOf(r), "uploads.title"), Nav: "uploads", Data: data})

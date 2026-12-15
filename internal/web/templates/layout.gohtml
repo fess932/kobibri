@@ -91,3 +91,11 @@
 </body>
 </html>
 {{end}}
+
+{{define "pager"}}{{if gt .P.Pages 1}}
+<div class="pager">
+  {{if .P.PrevHref}}<a class="btn btn-sm" href="{{.P.PrevHref}}">← {{t .L "library.previous"}}</a>{{end}}
+  <span>{{t .L "library.page"}} {{.P.Page}} {{t .L "library.of"}} {{.P.Pages}}</span>
+  {{if .P.NextHref}}<a class="btn btn-sm" href="{{.P.NextHref}}">{{t .L "library.next"}} →</a>{{end}}
+</div>
+{{end}}{{end}}
