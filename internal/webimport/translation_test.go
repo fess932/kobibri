@@ -21,6 +21,11 @@ import (
 
 func fakeModelServer(t *testing.T) *httptest.Server {
 	t.Helper()
+	return fakeModelServerSaying(t, func() string { return "Перевод: " })
+}
+
+func fakeModelServerSaying(t *testing.T, prefix func() string) *httptest.Server {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/models") {
 			_, _ = w.Write([]byte(`{"data":[{"id":"test-model"}]}`))
@@ -43,7 +48,7 @@ func fakeModelServer(t *testing.T) *httptest.Server {
 		}
 		ru := make([]string, len(src))
 		for i, s := range src {
-			ru[i] = "Перевод: " + strings.NewReplacer("Chapter", "Глава", "body text", "текст").Replace(s)
+			ru[i] = prefix() + strings.NewReplacer("Chapter", "Глава", "body text", "текст").Replace(s)
 		}
 		content, _ := json.Marshal(map[string]any{"paragraphs": ru})
 		_ = json.NewEncoder(w).Encode(map[string]any{

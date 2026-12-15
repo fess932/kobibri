@@ -521,6 +521,7 @@ func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 
 type bookData struct {
 	Book         *store.Book
+	Publishable  bool
 	Contributors []store.Contributor
 	Devices      []store.DeviceBookState
 	Formats      []downloadOption
@@ -572,6 +573,7 @@ func (s *Server) handleBook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := bookData{Book: book, Contributors: contributors, Devices: devices}
+	data.Publishable = s.imports != nil && s.imports.IsTranslation(r.Context(), book.ID)
 
 	if user := userFrom(r.Context()); user != nil && user.IsAdmin {
 		if data.SeriesNames, err = store.SeriesNames(r.Context(), s.store.Reader()); err != nil {

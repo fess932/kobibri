@@ -1,0 +1,203 @@
+package webimport
+
+import (
+	"archive/zip"
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/fess932/novelkit/job"
+	"github.com/fess932/novelkit/markup"
+	"github.com/fess932/ntranslate/source"
+)
+
+var (
+	ErrNotImported    = errors.New("webimport: the book did not come from a link")
+	ErrNotTranslation = errors.New("webimport: the book is not a translation")
+	ErrNoSuchChapter  = errors.New("webimport: the book has no such chapter")
+)
+
+type Publication struct {
+	BookID        string
+	URL           string
+	Title         string
+	OriginalTitle string
+	Authors       []string
+	Genres        []string
+	Description   string
+	Chapters      []PublishedChapter
+	Queued        int
+}
+
+type PublishedChapter struct {
+	Index  int
+	Title  string
+	Done   bool
+	Queued bool
+}
+
+type publishing struct {
+	ts        *source.Translated
+	remoteID  string
+	editionID string
+	job       *job.Job
+}
+
+func (im *Importer) openPublishing(ctx context.Context, bookID string) (*publishing, string, error) {
+	var rawURL, editionID, jobDir string
+	err := im.store.Reader().QueryRowContext(ctx, `
+		select w.url, w.edition_id, w.job_dir from web_imports w
+		join source_books sb on sb.id = w.source_book_id
+		where sb.book_id = ? limit 1`, bookID).Scan(&rawURL, &editionID, &jobDir)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, "", ErrNotImported
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	src, remoteID, err := im.resolve(rawURL)
+	if err != nil {
+		return nil, "", err
+	}
+	ts, ok := src.(*source.Translated)
+	if !ok {
+		return nil, "", ErrNotTranslation
+	}
+	j, err := im.jobs.Open(filepath.Join(im.jobs.Root(), jobDir))
+	if err != nil {
+		return nil, "", err
+	}
+	return &publishing{ts: ts, remoteID: remoteID, editionID: editionID, job: j}, rawURL, nil
+}
+
+func (im *Importer) Publication(ctx context.Context, bookID string) (*Publication, error) {
+	p, rawURL, err := im.openPublishing(ctx, bookID)
+	if err != nil {
+		return nil, err
+	}
+	st := p.job.State()
+	pub := &Publication{
+		BookID:        bookID,
+		URL:           rawURL,
+		Title:         st.Book.Title,
+		OriginalTitle: st.Book.OriginalTitle,
+		Authors:       st.Book.Authors,
+		Genres:        st.Book.Genres,
+		Description:   plainText(st.Book.Description),
+	}
+	for _, ch := range st.Chapters {
+		queued := p.ts.IsQueued(p.remoteID, p.editionID, ch.Info())
+		if queued {
+			pub.Queued++
+		}
+		pub.Chapters = append(pub.Chapters, PublishedChapter{
+			Index: ch.Index, Title: ch.Title(), Done: ch.Done, Queued: queued,
+		})
+	}
+	return pub, nil
+}
+
+func plainText(description string) string {
+	if !strings.HasPrefix(strings.TrimSpace(description), "<") {
+		return strings.TrimSpace(description)
+	}
+	var paragraphs []string
+	for p := range strings.SplitSeq(markup.HTML(description).PlainText(), "\n\n") {
+		if p = strings.TrimSpace(p); p != "" {
+			paragraphs = append(paragraphs, p)
+		}
+	}
+	return strings.Join(paragraphs, "\n\n")
+}
+
+func (im *Importer) Retranslate(ctx context.Context, bookID string, index int) error {
+	p, _, err := im.openPublishing(ctx, bookID)
+	if err != nil {
+		return err
+	}
+	for _, ch := range p.job.State().Chapters {
+		if ch.Index == index {
+			if err := p.ts.Retranslate(p.remoteID, p.editionID, ch.Info()); err != nil {
+				return err
+			}
+			im.poke()
+			return nil
+		}
+	}
+	return ErrNoSuchChapter
+}
+
+func (im *Importer) WriteChapters(ctx context.Context, bookID, info string, w io.Writer) error {
+	p, _, err := im.openPublishing(ctx, bookID)
+	if err != nil {
+		return err
+	}
+	st := p.job.State()
+	z := zip.NewWriter(w)
+	if err := addFile(z, "info.txt", []byte(info)); err != nil {
+		return err
+	}
+	if st.Cover != nil {
+		if cover, err := os.ReadFile(filepath.Join(p.job.Dir(), "assets", st.Cover.File)); err == nil {
+			if err := addFile(z, st.Cover.File, cover); err != nil {
+				return err
+			}
+		}
+	}
+	for _, ch := range st.Chapters {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !ch.Done {
+			continue
+		}
+		chapter, err := p.job.LoadChapter(p.ts, ch.Index)
+		if err != nil {
+			return fmt.Errorf("chapter %d: %w", ch.Index, err)
+		}
+		text := ch.Title() + "\n\n" + strings.TrimSpace(chapter.Content.PlainText()) + "\n"
+		if err := addFile(z, chapterFileName(ch.Index, ch.Title()), []byte(text)); err != nil {
+			return err
+		}
+	}
+	return z.Close()
+}
+
+func addFile(z *zip.Writer, name string, data []byte) error {
+	f, err := z.Create(name)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	return err
+}
+
+func chapterFileName(index int, title string) string {
+	clean := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`/\:*?"<>|`, r) || r < ' ' {
+			return -1
+		}
+		return r
+	}, title)
+	if r := []rune(strings.TrimSpace(clean)); len(r) > 80 {
+		clean = string(r[:80])
+	}
+	return fmt.Sprintf("%04d %s.txt", index, strings.TrimSpace(clean))
+}
+
+func (im *Importer) IsTranslation(ctx context.Context, bookID string) bool {
+	if im.translated == nil {
+		return false
+	}
+	var provider string
+	err := im.store.Reader().QueryRowContext(ctx, `
+		select w.provider from web_imports w
+		join source_books sb on sb.id = w.source_book_id
+		where sb.book_id = ? limit 1`, bookID).Scan(&provider)
+	return err == nil && provider == im.translated.ID()
+}

@@ -122,18 +122,19 @@ func (im *Importer) poke() {
 	}
 }
 
-func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteID string, opts ImportOptions) error {
+func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteID string, opts ImportOptions) (*novel.ChapterInfo, error) {
 	ts, ok := src.(*source.Translated)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	p, err := ts.Progress(ctx, remoteID, opts.EditionID, opts.FromChapter, opts.ToChapter)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if p.Next == 0 {
-		return nil
+		return nil, nil
 	}
+	again := p.Queued > 0
 	per := im.translator.average()
 	im.runner.update(opts.statusKey, func(st *Status) {
 		st.Phase, st.PhaseSince = "model", time.Now()
@@ -152,9 +153,9 @@ func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteI
 	if err := im.model.Ping(ctx); err != nil {
 		im.translator.set(err)
 		if p.Translated == 0 {
-			return fmt.Errorf("%w (%s): %v", ErrTranslatorDown, strings.Join(im.model.URLs(), ", "), err)
+			return nil, fmt.Errorf("%w (%s): %v", ErrTranslatorDown, strings.Join(im.model.URLs(), ", "), err)
 		}
-		return nil
+		return nil, nil
 	}
 	ci, err := ts.Next(ctx, remoteID, opts.EditionID, opts.FromChapter, opts.ToChapter)
 	switch {
@@ -165,19 +166,25 @@ func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteI
 	}
 	if err != nil {
 		if p.Translated == 0 {
-			return err
+			return nil, err
 		}
 		slog.Warn("translating a chapter", "book", remoteID, "err", err)
-		return nil
+		return nil, nil
 	}
-	if ci != nil {
-		per := im.translator.took(time.Since(began))
-		im.runner.update(opts.statusKey, func(st *Status) {
-			st.Translated, st.PerChapter = p.Translated+1, per
-		})
-		slog.Info("translated a chapter", "book", remoteID, "chapter", ci.Index, "translated", p.Translated+1, "of", p.Total)
+	if ci == nil {
+		return nil, nil
 	}
-	return nil
+	per = im.translator.took(time.Since(began))
+	if again {
+		im.runner.update(opts.statusKey, func(st *Status) { st.PerChapter = per })
+		slog.Info("translated a chapter again", "book", remoteID, "chapter", ci.Index, "queued", p.Queued-1)
+		return ci, nil
+	}
+	im.runner.update(opts.statusKey, func(st *Status) {
+		st.Translated, st.PerChapter = p.Translated+1, per
+	})
+	slog.Info("translated a chapter", "book", remoteID, "chapter", ci.Index, "translated", p.Translated+1, "of", p.Total)
+	return nil, nil
 }
 
 func (im *Importer) RunTranslation(ctx context.Context) {
@@ -320,7 +327,7 @@ func (im *Importer) translateRound(ctx context.Context) (progressed, stuck bool)
 		}
 		if p2, err := im.translated.Progress(ctx, remoteID, it.EditionID, it.FromChapter, it.ToChapter); err == nil {
 			im.translator.record(it.SourceBookID, p2)
-			if p2.Translated > p.Translated || res.Added > 0 {
+			if p2.Translated > p.Translated || p2.Queued < p.Queued || res.Added > 0 {
 				return true, false
 			}
 		}

@@ -257,8 +257,9 @@ func (im *Importer) Import(ctx context.Context, rawURL string, opts ImportOption
 	}
 
 	paused := im.paused(ctx, rawURL, opts.EditionID)
+	var again *novel.ChapterInfo
 	if !paused {
-		if err := im.translateNext(ctx, src, remoteID, opts); err != nil {
+		if again, err = im.translateNext(ctx, src, remoteID, opts); err != nil {
 			return Result{}, err
 		}
 	}
@@ -315,6 +316,12 @@ func (im *Importer) Import(ctx context.Context, rawURL string, opts ImportOption
 	// the translation, and any of the three shifting starts a fresh directory.
 	was := j.State()
 	before := j.Progress()
+	if again != nil {
+		if err := j.Forget(again.Index); err != nil {
+			return Result{}, fmt.Errorf("drop the old translation of chapter %d: %w", again.Index, err)
+		}
+		opts.Rebuild = true
+	}
 	slog.Info("importing from the web",
 		"url", rawURL, "edition", opts.EditionID, "job", filepath.Base(j.Dir()),
 		"from_chapter", opts.FromChapter, "to_chapter", opts.ToChapter,
@@ -422,7 +429,11 @@ func (im *Importer) Import(ctx context.Context, rawURL string, opts ImportOption
 		return Result{}, err
 	}
 
-	im.addEvent(ctx, sourceBookID, changeOf(alreadyKnown, before.Done, after.Done, added))
+	change := changeOf(alreadyKnown, before.Done, after.Done, added)
+	if again != nil && change.Kind == EventMetadata {
+		change.Kind, change.Detail = EventRetranslated, chapterTitle(state.Chapters, again.Index)
+	}
+	im.addEvent(ctx, sourceBookID, change)
 	if im.onRebuilt != nil {
 		im.onRebuilt()
 	}
@@ -454,6 +465,15 @@ func changeOf(alreadyKnown bool, before, after int, added []job.ChapterState) Ev
 	}
 	e.Detail = namesOf(added)
 	return e
+}
+
+func chapterTitle(chapters []job.ChapterState, index int) string {
+	for _, ch := range chapters {
+		if ch.Index == index {
+			return ch.Title()
+		}
+	}
+	return ""
 }
 
 func fileExists(path string) bool {

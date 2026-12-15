@@ -1,0 +1,84 @@
+{{define "publish.gohtml"}}
+{{template "shell" .}}
+{{$d := .Data}}
+{{$p := $d.Pub}}
+{{$csrf := .CSRF}}
+{{$L := .Lang}}
+
+<div class="page-head">
+  <div>
+    <h1>{{t $L "publish.title"}} · {{$p.Title}}</h1>
+    <p>{{t $L "publish.lede"}}</p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-primary" href="/imports/{{$p.BookID}}/publish/chapters.zip">{{t $L "publish.download"}}</a>
+    <a class="btn btn-quiet" href="/books/{{$p.BookID}}">← {{t $L "book.back"}}</a>
+  </div>
+</div>
+
+<section class="card">
+  <div class="card-head"><div><h2>{{t $L "publish.details"}}</h2><p>{{t $L "publish.downloadHint"}}</p></div></div>
+  <div class="card-body stack">
+    <div class="field">
+      <label for="pub-title">{{t $L "publish.titleRu"}}</label>
+      <input id="pub-title" type="text" readonly value="{{$p.Title}}">
+    </div>
+    <div class="field">
+      <label for="pub-original">{{t $L "publish.original"}}</label>
+      <input id="pub-original" type="text" readonly value="{{$p.OriginalTitle}}">
+    </div>
+    <div class="field">
+      <label for="pub-author">{{t $L "publish.author"}}</label>
+      <input id="pub-author" type="text" readonly value="{{range $i, $a := $p.Authors}}{{if $i}}, {{end}}{{$a}}{{end}}">
+    </div>
+    <div class="field">
+      <span class="field-label">{{t $L "publish.genres"}}</span>
+      <p>{{range $d.Genres}}<span class="pill">{{if .Russian}}{{.Russian}} · {{end}}{{.Original}}</span> {{end}}</p>
+      <p class="hint">{{t $L "publish.genresHint"}}</p>
+    </div>
+    <div class="field">
+      <label for="pub-description">{{t $L "publish.description"}}</label>
+      <textarea id="pub-description" rows="10" readonly>{{$p.Description}}</textarea>
+    </div>
+    <div class="field">
+      <span class="field-label">{{t $L "publish.cover"}}</span>
+      <p><a href="/books/{{$p.BookID}}/cover?size=large"><img class="cover" src="/books/{{$p.BookID}}/cover?size=large" alt="" width="200" height="267"></a></p>
+    </div>
+    <div class="field">
+      <label for="pub-info">info.txt</label>
+      <textarea id="pub-info" rows="8" readonly class="mono">{{$d.Info}}</textarea>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>{{t $L "publish.chapters"}}</h2>
+      <p>{{t $L "publish.retranslateHint"}}</p>
+      {{if $p.Queued}}<p><span class="pill pill-accent">{{t $L (msg "publish.queuedCount" (printf "%d" $p.Queued))}}</span></p>{{end}}
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <tbody>
+        {{range $p.Chapters}}
+        <tr id="ch-{{.Index}}">
+          <td class="num">{{.Index}}</td>
+          <td>{{.Title}}</td>
+          <td>
+            {{if .Queued}}<span class="pill pill-accent">{{t $L "publish.queued"}}</span>
+            {{else if .Done}}
+            <form class="inline-form" method="post" action="/imports/{{$p.BookID}}/chapters/{{.Index}}/retranslate">
+              <input type="hidden" name="csrf" value="{{$csrf}}">
+              <button class="btn btn-sm" type="submit">{{t $L "publish.retranslate"}}</button>
+            </form>
+            {{else}}<span class="pill">{{t $L "publish.notYet"}}</span>{{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}

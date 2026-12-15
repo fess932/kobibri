@@ -204,6 +204,7 @@
         <tr>
           <td>
             {{if .BookID}}<a href="/books/{{.BookID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}
+            {{if and .BookID .Translation}}<div><a class="hint" href="/imports/{{.BookID}}/publish">{{t $L "publish.open"}} →</a></div>{{end}}
             {{if .Paused}}<div><span class="pill pill-warn">{{t $L "imports.paused"}}</span></div>{{end}}
             {{if .LastError}}<div><span class="pill pill-warn">{{.LastError}}</span></div>{{end}}
           </td>
@@ -299,6 +300,8 @@
               <span class="pill pill-accent">{{t $L "imports.firstDownload"}}</span>
             {{else if eq .Kind "metadata"}}
               <span class="pill">{{t $L "imports.metadataChanged"}}</span>
+            {{else if eq .Kind "retranslated"}}
+              <span class="pill pill-accent">{{t $L "imports.retranslated"}}</span>
             {{else}}
               <span class="pill pill-bad">{{t $L "imports.failed"}}</span>
             {{end}}

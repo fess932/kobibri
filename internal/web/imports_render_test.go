@@ -89,3 +89,31 @@ func TestTheLiveBlockIsABareFragment(t *testing.T) {
 		t.Fatal("a meta refresh in a swapped fragment becomes live and reloads the whole page")
 	}
 }
+
+func TestThePublishPageRenders(t *testing.T) {
+	tmpl := mustTemplates(t)
+	pub := &webimport.Publication{
+		BookID: "b1", Title: "Человек из Флориды", OriginalTitle: "Florida Man", Authors: []string{"A", "B"},
+		Genres: []string{"Action", "Weird"}, Description: "Первый.\n\nВторой.",
+		Chapters: []webimport.PublishedChapter{{Index: 1, Title: "Глава 1", Done: true}, {Index: 2, Title: "Глава 2", Done: true, Queued: true}, {Index: 3, Title: "Глава 3"}},
+		Queued:   1,
+	}
+	genres := genreNames(pub.Genres)
+	data := publishData{Pub: pub, Genres: genres, Info: publicationInfo(LangRU, pub, genres)}
+	var b strings.Builder
+	if err := tmpl.ExecuteTemplate(&b, "publish.gohtml", page{Lang: LangRU, CSRF: "tok", User: &store.User{}, Data: data}); err != nil {
+		t.Fatal(err)
+	}
+	html := b.String()
+	for _, want := range []string{"Боевик · Action", "/imports/b1/chapters/1/retranslate", "/imports/b1/publish/chapters.zip", "Florida Man", "A, B"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("publish page lacks %q", want)
+		}
+	}
+	if strings.Contains(html, "/chapters/2/retranslate") || strings.Contains(html, "/chapters/3/retranslate") {
+		t.Error("a queued or untranslated chapter offers to translate again")
+	}
+	if !strings.Contains(data.Info, "Жанры оригинала: Боевик (Action), Weird") {
+		t.Errorf("info.txt:\n%s", data.Info)
+	}
+}

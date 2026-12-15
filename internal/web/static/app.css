@@ -341,7 +341,8 @@ input[type="file"]::file-selector-button:hover { background: var(--ground); }
 
 button { font: inherit; color: inherit; }
 
-label { display: block; font-size: 0.82rem; color: var(--ink-muted); margin-bottom: 4px; }
+label, .field-label { display: block; font-size: 0.82rem; color: var(--ink-muted); margin-bottom: 4px; }
+.stack > * + * { margin-top: 14px; }
 .field { display: flex; flex-direction: column; }
 .form-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
 .form-row .field { flex: 1 1 180px; }

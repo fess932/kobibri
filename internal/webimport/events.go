@@ -20,10 +20,11 @@ import (
 
 // What a check turned out to be.
 const (
-	EventImported = "imported"
-	EventChapters = "chapters"
-	EventMetadata = "metadata"
-	EventError    = "error"
+	EventImported     = "imported"
+	EventChapters     = "chapters"
+	EventMetadata     = "metadata"
+	EventRetranslated = "retranslated"
+	EventError        = "error"
 )
 
 // Event is one thing that happened to an imported book.

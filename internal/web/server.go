@@ -180,6 +180,9 @@ func (s *Server) Mount() http.Handler {
 	mux.HandleFunc("POST /imports/{id}/pause", s.requireLogin(s.emits(s.handleImportPause, events.Imports)))
 	mux.HandleFunc("POST /imports/{id}/resume", s.requireLogin(s.emits(s.handleImportResume, events.Imports)))
 	mux.HandleFunc("POST /imports/token", s.requireAdmin(s.emits(s.handleImportToken, events.Imports)))
+	mux.HandleFunc("GET /imports/{id}/publish", s.requireLogin(s.handlePublish))
+	mux.HandleFunc("GET /imports/{id}/publish/chapters.zip", s.requireLogin(s.handlePublishZip))
+	mux.HandleFunc("POST /imports/{id}/chapters/{index}/retranslate", s.requireLogin(s.emits(s.handleRetranslate, events.Imports)))
 
 	mux.HandleFunc("GET /devices", s.requireLogin(s.handleDevices))
 	mux.HandleFunc("POST /devices/tokens", s.requireLogin(s.emits(s.handleIssueToken, events.Devices)))
