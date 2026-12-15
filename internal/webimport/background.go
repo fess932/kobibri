@@ -41,6 +41,7 @@ type Status struct {
 	Attempt    int
 
 	Pausing bool
+	Waiting bool
 }
 
 func (s Status) PhaseFor() time.Duration { return time.Since(s.PhaseSince) }

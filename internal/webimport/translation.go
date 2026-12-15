@@ -130,8 +130,10 @@ func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteI
 	if !ok {
 		return nil, nil
 	}
+	im.runner.update(opts.statusKey, func(st *Status) { st.Waiting = true })
 	im.translating.Lock()
 	defer im.translating.Unlock()
+	im.runner.update(opts.statusKey, func(st *Status) { st.Waiting = false })
 	p, err := ts.Progress(ctx, remoteID, opts.EditionID, opts.FromChapter, opts.ToChapter)
 	if err != nil {
 		return nil, err

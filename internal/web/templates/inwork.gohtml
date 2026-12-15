@@ -16,7 +16,8 @@
             <div class="mono hint">{{.URL}}</div>
           </td>
           <td>
-            {{if .Phase}}
+            {{if .Waiting}}<span class="hint">{{t $L "imports.waitingGPU"}}</span>
+            {{else if .Phase}}
             <div><strong>{{t $L (msg "imports.chapterOf" (printf "%d / %d" .Chapter .Chapters))}}</strong> · {{t $L (printf "imports.stage.%s" .Phase)}}{{if .Pieces}} · {{t $L (msg "imports.piece" (printf "%d / %d" .Piece .Pieces))}}{{end}}{{if gt .Attempt 1}} · {{t $L (msg "imports.attempt" (printf "%d" .Attempt))}}{{end}} · {{since $L .PhaseSince}}</div>
             <progress class="import-progress" max="{{.Chapters}}" value="{{.Translated}}"></progress>
             <div class="hint">{{if .Again}}{{t $L (msg "imports.againQueued" (printf "%d" .Again))}} · {{end}}{{t $L (msg "imports.translated" (printf "%d / %d (%d%%)" .Translated .Chapters .TranslatedPercent))}}{{if .PerChapter}} · {{t $L (msg "imports.perChapter" (dur $L .PerChapter))}} · {{t $L (msg "imports.remaining" (dur $L .Remaining))}}{{end}}</div>
@@ -30,6 +31,7 @@
             {{if .ErrKind}}<span class="pill pill-bad">{{t $L (printf "imports.err.%s" .ErrKind)}}</span>
             {{else if .Err}}<span class="pill pill-bad">{{.Err}}</span>
             {{else if .Finished}}<span class="pill pill-ok">{{t $L "pill.done"}}</span>
+            {{else if .Waiting}}<span class="pill">{{t $L "imports.waiting"}}</span>
             {{else if .Again}}<span class="pill pill-accent">{{t $L "imports.translatingAgain"}}</span>
             {{else if .Phase}}<span class="pill pill-accent">{{t $L "imports.translatingNow"}}</span>
             {{else}}<span class="pill pill-accent">{{t $L "imports.downloading"}}</span>{{end}}
