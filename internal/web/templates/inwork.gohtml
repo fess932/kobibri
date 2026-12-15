@@ -54,6 +54,57 @@
   </div>
 </section>
 {{end}}
+{{if or .Queue .VoiceQueue}}
+<section class="card" id="gpu-queue">
+  <div class="card-head"><div><h2>{{t $L "queue.title"}}</h2><p>{{t $L "queue.lede"}}</p></div></div>
+  <div class="table-wrap">
+    <table>
+      <tbody>
+        {{$n := len .Queue}}{{range $i, $q := .Queue}}
+        <tr>
+          <td class="num">{{add $i 1}}</td>
+          <td>
+            {{if $q.BookID}}<a href="/books/{{$q.BookID}}">{{$q.Title}}</a>{{else}}{{$q.Title}}{{end}}
+            {{if $q.Now}}<span class="pill pill-accent">{{t $L "queue.now"}}</span>{{end}}
+            {{if $q.Paused}}<span class="pill pill-warn">{{t $L "imports.paused"}}</span>{{end}}
+          </td>
+          <td class="hint">
+            {{if $q.Left}}{{t $L (msg "queue.left" (printf "%d" $q.Left))}}{{end}}
+            {{if $q.Translation.Queued}}{{if $q.Left}} · {{end}}{{t $L (msg "imports.againQueued" (printf "%d" $q.Translation.Queued))}}{{end}}
+          </td>
+          <td>
+            <form class="inline-form" method="post" action="/imports/{{$q.BookID}}/translation/up">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <button class="btn btn-sm" type="submit" aria-label="{{t $L "queue.up"}}" title="{{t $L "queue.up"}}" {{if eq $i 0}}disabled{{end}}>↑</button>
+            </form>
+            <form class="inline-form" method="post" action="/imports/{{$q.BookID}}/translation/down">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <button class="btn btn-sm" type="submit" aria-label="{{t $L "queue.down"}}" title="{{t $L "queue.down"}}" {{if eq (add $i 1) $n}}disabled{{end}}>↓</button>
+            </form>
+          </td>
+        </tr>
+        {{end}}
+        {{$now := ""}}{{with .Voicing}}{{$now = .BookID}}{{end}}
+        {{range .VoiceQueue}}
+        <tr>
+          <td class="num"></td>
+          <td>
+            <a href="/imports/{{.BookID}}/publish">{{.Title}}</a>
+            <span class="pill">{{t $L "queue.voicing"}}</span>
+            {{if eq $now .BookID}}<span class="pill pill-accent">{{t $L "queue.now"}}</span>{{end}}
+          </td>
+          <td class="hint">
+            {{if .Asked}}{{t $L (msg "queue.asked" .Asked)}}{{end}}
+            {{if .Left}}{{if .Asked}} · {{end}}{{t $L (msg "queue.voiceLeft" (printf "%d" .Left))}}{{end}}
+          </td>
+          <td></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}
 {{end}}
 </div>
 {{end}}

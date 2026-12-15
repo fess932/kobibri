@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/fess932/novelkit/job"
@@ -278,10 +280,9 @@ func (im *Importer) Running() []Status { return im.runner.snapshot() }
 // is worth refreshing itself.
 func (im *Importer) Busy() bool { return im.runner.busy() }
 
-// RefreshAll checks every imported book for newly published chapters.
-//
-// One at a time, on purpose: these are other people's sites, and a serial that
-// is a few hours out of date is not worth hammering them for.
+// RefreshAll checks every imported book for newly published chapters: one book
+// at a time on each site, since these are other people's sites, and the sites
+// side by side, so one slow site does not hold the others up.
 func (im *Importer) RefreshAll(ctx context.Context) {
 	imports, err := im.List(ctx)
 	if err != nil {
@@ -289,40 +290,51 @@ func (im *Importer) RefreshAll(ctx context.Context) {
 		return
 	}
 
-	var checked, updated int
+	bySite := map[string][]Imported{}
 	for _, it := range imports {
-		select {
-		case <-ctx.Done():
-			return
-		default:
-		}
-
 		if it.ToChapter > 0 || it.Paused {
 			continue
 		}
-
-		res, err := im.run(ctx, it.URL, ImportOptions{
-			EditionID: it.EditionID, FromChapter: it.FromChapter, ToChapter: it.ToChapter,
-			noTranslation: true,
-		})
-		switch {
-		case errors.Is(err, errAlreadyRunning):
-			continue
-		case err != nil:
-			slog.Warn("checking for new chapters", "url", it.URL, "err", err)
-			continue
+		site := it.URL
+		if u, err := url.Parse(it.URL); err == nil {
+			site = u.Host
 		}
-		checked++
-		if res.Rebuilt {
-			updated++
-			slog.Info("book updated", "title", res.Title,
-				"new_chapters", res.Added, "chapters", res.Chapters)
-		}
+		bySite[site] = append(bySite[site], it)
 	}
 
-	if checked > 0 {
+	var checked, updated atomic.Int32
+	var wg sync.WaitGroup
+	for _, books := range bySite {
+		wg.Go(func() {
+			for _, it := range books {
+				if ctx.Err() != nil {
+					return
+				}
+				res, err := im.run(ctx, it.URL, ImportOptions{
+					EditionID: it.EditionID, FromChapter: it.FromChapter, ToChapter: it.ToChapter,
+					noTranslation: true,
+				})
+				switch {
+				case errors.Is(err, errAlreadyRunning):
+					continue
+				case err != nil:
+					slog.Warn("checking for new chapters", "url", it.URL, "err", err)
+					continue
+				}
+				checked.Add(1)
+				if res.Rebuilt {
+					updated.Add(1)
+					slog.Info("book updated", "title", res.Title,
+						"new_chapters", res.Added, "chapters", res.Chapters)
+				}
+			}
+		})
+	}
+	wg.Wait()
+
+	if checked.Load() > 0 {
 		slog.Info("checked imported books for new chapters",
-			"checked", checked, "updated", updated)
+			"checked", checked.Load(), "updated", updated.Load())
 	}
 }
 

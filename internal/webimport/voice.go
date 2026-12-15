@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -448,4 +449,65 @@ func (im *Importer) markChapter(ctx context.Context, p *publishing, bookID strin
 		return err
 	}
 	return os.WriteFile(base+".json", raw, 0o644)
+}
+
+type VoiceQueued struct {
+	BookID string
+	Title  string
+	Asked  string
+	Left   int
+}
+
+func (im *Importer) VoiceQueue(ctx context.Context) ([]VoiceQueued, error) {
+	if im.tts == nil {
+		return nil, nil
+	}
+	wanted := im.library.Wanted()
+	rows, err := im.store.Reader().QueryContext(ctx, `
+		select sb.book_id, sb.title, w.voiced from web_imports w join source_books sb on sb.id = w.source_book_id
+		where sb.book_id is not null order by w.priority`)
+	if err != nil {
+		return nil, err
+	}
+	type book struct {
+		id, title string
+		voiced    bool
+	}
+	var books []book
+	for rows.Next() {
+		var b book
+		if rows.Scan(&b.id, &b.title, &b.voiced) == nil && (b.voiced || len(wanted[b.id]) > 0) {
+			books = append(books, b)
+		}
+	}
+	_ = rows.Close()
+	var out []VoiceQueued
+	for _, b := range books {
+		if im.library.BookVoice(b.id) == "" {
+			continue
+		}
+		q := VoiceQueued{BookID: b.id, Title: b.title}
+		asked := slices.Sorted(slices.Values(wanted[b.id]))
+		for i, n := range asked {
+			if i > 0 {
+				q.Asked += ", "
+			}
+			q.Asked += strconv.Itoa(n)
+		}
+		if b.voiced {
+			p, _, err := im.openPublishing(ctx, b.id)
+			if err != nil {
+				return nil, err
+			}
+			for _, ch := range p.job.State().Chapters {
+				if _, voiced := im.library.ChapterAudio(b.id, ch.Index); ch.Done && !voiced {
+					q.Left++
+				}
+			}
+		}
+		if q.Left > 0 || q.Asked != "" {
+			out = append(out, q)
+		}
+	}
+	return out, nil
 }

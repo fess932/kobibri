@@ -34,7 +34,6 @@ type importsData struct {
 
 	Translator webimport.TranslatorStatus
 	Pending    []string
-	Queue      []queueRow
 }
 
 type queueRow struct {
@@ -304,23 +303,16 @@ func (s *Server) fillLiveImports(ctx context.Context, data *importsData) {
 	if data.Tab == importsTranslating || data.Tab == importsWeb {
 		data.Imported, data.Running = splitByTranslation(data.Imported, data.Running, data.Tab == importsTranslating)
 	}
-	if queue, err := s.imports.TranslationQueue(ctx); err == nil {
-		for _, it := range queue {
-			row := queueRow{Imported: it, Left: it.Translation.Total - it.Translation.Translated}
-			for _, st := range data.Running {
-				row.Now = row.Now || (st.URL == it.URL && st.EditionID == it.EditionID && !st.Finished)
-			}
-			data.Queue = append(data.Queue, row)
-		}
-	}
 	if history, err := s.imports.Events(ctx, importHistoryShown); err == nil {
 		data.History = history
 	}
 }
 
 type inWork struct {
-	Running []webimport.Status
-	Voicing *webimport.VoiceProgress
+	Running    []webimport.Status
+	Voicing    *webimport.VoiceProgress
+	Queue      []queueRow
+	VoiceQueue []webimport.VoiceQueued
 }
 
 func (s *Server) inWork(ctx context.Context) *inWork {
@@ -337,6 +329,20 @@ func (s *Server) inWork(ctx context.Context) *inWork {
 			}
 			w.Running[i].Pausing = it.Paused
 		}
+	}
+	if queue, err := s.imports.TranslationQueue(ctx); err == nil {
+		for _, it := range queue {
+			row := queueRow{Imported: it, Left: it.Translation.Total - it.Translation.Translated}
+			for _, st := range w.Running {
+				row.Now = row.Now || (st.URL == it.URL && st.EditionID == it.EditionID && !st.Finished)
+			}
+			w.Queue = append(w.Queue, row)
+		}
+	}
+	if voice, err := s.imports.VoiceQueue(ctx); err == nil {
+		w.VoiceQueue = voice
+	} else {
+		slog.Warn("listing books to voice", "err", err)
 	}
 	return w
 }

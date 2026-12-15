@@ -157,19 +157,19 @@ func TestTheTranslationQueueListsBooksInOrderWithMoves(t *testing.T) {
 	row := func(id, title string, p source.Progress, now bool) queueRow {
 		return queueRow{Imported: webimport.Imported{BookID: id, Title: title, Translation: &p}, Left: p.Total - p.Translated, Now: now}
 	}
-	data := importsData{Enabled: true, Queue: []queueRow{
+	work := &inWork{Queue: []queueRow{
 		row("b1", "Человек из Флориды", source.Progress{Translated: 220, Total: 220, Next: 4, Queued: 174}, true),
 		row("b2", "Волшебник", source.Progress{Translated: 31, Total: 389, Next: 32}, false),
-	}}
-	if err := tmpl.ExecuteTemplate(&b, "imports-live", page{Lang: LangRU, CSRF: "tok", Data: data}); err != nil {
+	}, VoiceQueue: []webimport.VoiceQueued{{BookID: "b1", Title: "Человек из Флориды", Asked: "1, 5", Left: 218}}}
+	if err := tmpl.ExecuteTemplate(&b, "in-work", page{Lang: LangRU, CSRF: "tok", InWork: work}); err != nil {
 		t.Fatal(err)
 	}
 	html := b.String()
 	first, second := strings.Index(html, "Человек из Флориды"), strings.Index(html, "Волшебник")
-	if first < 0 || second < first || !strings.Contains(html, "Очередь перевода") {
+	if first < 0 || second < first || !strings.Contains(html, "Очередь видеокарты") {
 		t.Fatalf("queue order wrong:\n%s", html)
 	}
-	for _, want := range []string{"/imports/b1/translation/down", "/imports/b2/translation/up", "заново в очереди: 174", "осталось перевести: 358", ">сейчас<"} {
+	for _, want := range []string{"/imports/b1/translation/down", "/imports/b2/translation/up", "заново в очереди: 174", "осталось перевести: 358", ">сейчас<", "заказаны главы: 1, 5", "осталось озвучить: 218", "/imports/b1/publish"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("queue lacks %q", want)
 		}
