@@ -312,6 +312,7 @@ var catalog = map[string]map[Lang]string{
 	"imports.inProgress":         {LangEN: "In progress", LangRU: "Сейчас в работе"},
 	"imports.progress":           {LangEN: "Progress", LangRU: "Прогресс"},
 	"imports.downloading":        {LangEN: "Downloading", LangRU: "Скачивается"},
+	"imports.bookInfo":           {LangEN: "title and description", LangRU: "название и описание"},
 	"imports.waiting":            {LangEN: "Waiting", LangRU: "Ждёт"},
 	"imports.waitingGPU":         {LangEN: "goes first once the video card finishes the chapter it is on", LangRU: "пойдёт первой, как только видеокарта закончит текущую главу"},
 	"queue.title":                {LangEN: "Video card queue", LangRU: "Очередь видеокарты"},

@@ -291,12 +291,23 @@ func (im *Importer) Import(ctx context.Context, rawURL string, opts ImportOption
 		return Result{}, err
 	}
 
+	existing, err := im.existingImport(ctx, rawURL, opts.EditionID)
+	if err != nil {
+		return Result{}, err
+	}
+
 	paused := im.paused(ctx, rawURL, opts.EditionID)
+	ts, translated := src.(*source.Translated)
 	var again *novel.ChapterInfo
-	if !paused && !opts.noTranslation {
-		if again, err = im.translateNext(ctx, src, remoteID, opts); err != nil {
-			return Result{}, err
-		}
+	switch {
+	case paused || opts.noTranslation:
+	case translated && existing == nil:
+		err = im.prepareBook(ctx, ts, remoteID, opts)
+	default:
+		again, err = im.translateNext(ctx, src, remoteID, opts)
+	}
+	if err != nil {
+		return Result{}, err
 	}
 	im.runner.update(opts.statusKey, func(st *Status) {
 		if st.Phase != "" {
@@ -305,11 +316,6 @@ func (im *Importer) Import(ctx context.Context, rawURL string, opts ImportOption
 	})
 
 	sourceID, err := im.webSource(ctx)
-	if err != nil {
-		return Result{}, err
-	}
-
-	existing, err := im.existingImport(ctx, rawURL, opts.EditionID)
 	if err != nil {
 		return Result{}, err
 	}
@@ -339,7 +345,7 @@ func (im *Importer) Import(ctx context.Context, rawURL string, opts ImportOption
 
 	j, err := im.jobs.Plan(ctx, src, job.Request{
 		BookID: remoteID, EditionID: opts.EditionID, WithImages: true,
-		From: opts.FromChapter, To: opts.ToChapter,
+		From: opts.FromChapter, To: opts.ToChapter, AllowEmpty: translated,
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("plan the download: %w", im.explain(err))

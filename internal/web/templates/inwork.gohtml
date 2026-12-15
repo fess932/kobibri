@@ -18,7 +18,7 @@
           <td>
             {{if .Waiting}}<span class="hint">{{t $L "imports.waitingGPU"}}</span>
             {{else if .Phase}}
-            <div><strong>{{t $L (msg "imports.chapterOf" (printf "%d / %d" .Chapter .Chapters))}}</strong> · {{t $L (printf "imports.stage.%s" .Phase)}}{{if .Pieces}} · {{t $L (msg "imports.piece" (printf "%d / %d" .Piece .Pieces))}}{{end}}{{if gt .Attempt 1}} · {{t $L (msg "imports.attempt" (printf "%d" .Attempt))}}{{end}} · {{since $L .PhaseSince}}</div>
+            <div><strong>{{if .Chapters}}{{t $L (msg "imports.chapterOf" (printf "%d / %d" .Chapter .Chapters))}}{{else}}{{t $L "imports.bookInfo"}}{{end}}</strong> · {{t $L (printf "imports.stage.%s" .Phase)}}{{if .Pieces}} · {{t $L (msg "imports.piece" (printf "%d / %d" .Piece .Pieces))}}{{end}}{{if gt .Attempt 1}} · {{t $L (msg "imports.attempt" (printf "%d" .Attempt))}}{{end}} · {{since $L .PhaseSince}}</div>
             <progress class="import-progress" max="{{.Chapters}}" value="{{.Translated}}"></progress>
             <div class="hint">{{if .Again}}{{t $L (msg "imports.againQueued" (printf "%d" .Again))}} · {{end}}{{t $L (msg "imports.translated" (printf "%d / %d (%d%%)" .Translated .Chapters .TranslatedPercent))}}{{if .PerChapter}} · {{t $L (msg "imports.perChapter" (dur $L .PerChapter))}} · {{t $L (msg "imports.remaining" (dur $L .Remaining))}}{{end}}</div>
             {{else if .Total}}

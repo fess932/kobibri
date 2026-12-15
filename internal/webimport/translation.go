@@ -125,6 +125,36 @@ func (im *Importer) poke() {
 	}
 }
 
+func (im *Importer) prepareBook(ctx context.Context, ts *source.Translated, remoteID string, opts ImportOptions) error {
+	im.runner.update(opts.statusKey, func(st *Status) { st.Waiting = true })
+	im.translating.Lock()
+	defer im.translating.Unlock()
+	im.runner.update(opts.statusKey, func(st *Status) {
+		st.Waiting, st.Phase, st.PhaseSince = false, "model", time.Now()
+	})
+	im.stepMu.Lock()
+	im.stepKey, im.stepBook = opts.statusKey, remoteID
+	im.stepMu.Unlock()
+	defer func() {
+		im.stepMu.Lock()
+		im.stepKey, im.stepBook = "", ""
+		im.stepMu.Unlock()
+	}()
+	if err := im.model.Ping(ctx); err != nil {
+		im.translator.set(err)
+		return fmt.Errorf("%w (%s): %v", ErrTranslatorDown, strings.Join(im.model.URLs(), ", "), err)
+	}
+	if err := ts.Prepare(ctx, remoteID); err != nil {
+		if errors.Is(err, llm.ErrUnavailable) {
+			im.translator.set(err)
+			return fmt.Errorf("%w: %v", ErrTranslatorDown, err)
+		}
+		return fmt.Errorf("translate the title and description: %w", err)
+	}
+	im.translator.set(nil)
+	return nil
+}
+
 func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteID string, opts ImportOptions) (*novel.ChapterInfo, error) {
 	ts, ok := src.(*source.Translated)
 	if !ok {

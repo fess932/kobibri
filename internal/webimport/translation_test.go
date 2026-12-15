@@ -94,6 +94,12 @@ func TestTranslatedImportGrowsAChapterAtATime(t *testing.T) {
 	}
 
 	chapterOne := filepath.Join(translatedOf(im).BookDir("soak-1"), "main", "c1.json")
+	if _, err := os.Stat(chapterOne); err == nil {
+		t.Fatal("a new book translated a chapter before its turn in the queue")
+	}
+	if _, err := im.Import(ctx, fakeURL, ImportOptions{EditionID: "main"}); err != nil {
+		t.Fatal(err)
+	}
 	before, err := os.ReadFile(chapterOne)
 	if err != nil {
 		t.Fatal(err)
@@ -201,7 +207,11 @@ func TestRunningImportShowsTheTranslationStage(t *testing.T) {
 		_, _ = io.Copy(w, resp.Body)
 	}))
 	t.Cleanup(gate.Close)
-	im := newTranslatingImporter(t, src, gate.URL)
+	im := newTranslatingImporter(t, src, model.URL)
+	if _, err := im.Import(ctx, fakeURL, ImportOptions{EditionID: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	im.model.Clients()[0].BaseURL = gate.URL
 
 	done := make(chan error, 1)
 	go func() {
@@ -271,7 +281,7 @@ func TestTheTopOfTheTranslationQueueGoesFirst(t *testing.T) {
 	if progressed, _ := im.translateRound(ctx); !progressed {
 		t.Fatal("nothing translated")
 	}
-	if got := translated(); got[first.BookID] != 2 || got[second.BookID] != 1 {
+	if got := translated(); got[first.BookID] != 1 || got[second.BookID] != 0 {
 		t.Fatalf("the first import is first in line: %v", got)
 	}
 	queue, err := im.TranslationQueue(ctx)
@@ -290,7 +300,7 @@ func TestTheTopOfTheTranslationQueueGoesFirst(t *testing.T) {
 	if progressed, _ := im.translateRound(ctx); !progressed {
 		t.Fatal("nothing translated")
 	}
-	if got := translated(); got[first.BookID] != 2 || got[second.BookID] != 2 {
+	if got := translated(); got[first.BookID] != 1 || got[second.BookID] != 1 {
 		t.Fatalf("the moved book did not go first: %v", got)
 	}
 }
@@ -307,7 +317,7 @@ func TestCheckingForNewChaptersLeavesTranslationToTheQueue(t *testing.T) {
 	im.RefreshAll(ctx)
 
 	p, err := translatedOf(im).Progress(ctx, "soak-1", "main", 0, 0)
-	if err != nil || p.Translated != 1 {
+	if err != nil || p.Translated != 0 {
 		t.Fatalf("the refresh translated: %+v %v", p, err)
 	}
 }
