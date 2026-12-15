@@ -13,7 +13,7 @@ HOST = "192.168.0.200"
 ROOT = "/srv/composes/kobibri/data/imports/translations/freewebnovel"
 # Forms the glossary has since replaced: a chapter that still has one is held
 # back until it is translated again.
-STALE_FORMS = ["Флорида-мэн"]
+STALE_FORMS = ["Флорида-мэн", "Флоридский мужик", "Флоридского мужика", "Флоридскому мужику", "Флоридским мужиком"]
 
 
 def doc(paragraphs):
