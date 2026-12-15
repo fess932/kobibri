@@ -341,7 +341,7 @@ func (im *Importer) translateRound(ctx context.Context) (progressed, stuck bool)
 		}
 		if p2, err := im.translated.Progress(ctx, remoteID, it.EditionID, it.FromChapter, it.ToChapter); err == nil {
 			im.translator.record(it.SourceBookID, p2)
-			if p2.Translated > p.Translated || p2.Queued < p.Queued || res.Added > 0 {
+			if p2.Translated > p.Translated || p2.Next != p.Next || res.Added > 0 {
 				return true, false
 			}
 		}
