@@ -292,6 +292,12 @@ func (im *Importer) StartRange(ctx context.Context, bookID string, from, to int)
 		return err
 	}
 	opts.FromChapter, opts.ToChapter, opts.Rebuild, opts.noTranslation = from, to, true, true
+	if src, remoteID, err := im.resolve(url); err == nil {
+		if existing, err := im.existingImport(ctx, url, opts.EditionID); err == nil && existing != nil {
+			im.recordProgress(ctx, src, remoteID, existing.SourceBookID, opts)
+		}
+	}
+	im.events.Publish(events.Imports)
 	im.Start(ctx, url, opts)
 	im.poke()
 	return nil

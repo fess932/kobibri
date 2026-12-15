@@ -345,3 +345,21 @@ func TestANewBookIsInTheQueueAtOnce(t *testing.T) {
 		t.Fatalf("the queue does not see the wider range: %+v", queue)
 	}
 }
+
+func TestARangeChangeShowsAtOnceWhileTheBookIsBusy(t *testing.T) {
+	ctx := context.Background()
+	im := newTranslatingImporter(t, &fakeSource{chapters: 3}, fakeModelServer(t).URL)
+	first, err := im.Import(ctx, fakeURL, ImportOptions{EditionID: "main", ToChapter: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !im.runner.acquire(fakeURL, "main") {
+		t.Fatal("hold the book busy")
+	}
+	if err := im.StartRange(ctx, first.BookID, 1, 3); err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := im.TranslationProgress(mustSourceBookID(t, im)); !ok || p.Total != 3 {
+		t.Fatalf("progress after the range change: %+v %v", p, ok)
+	}
+}
