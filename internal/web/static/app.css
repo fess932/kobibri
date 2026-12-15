@@ -383,6 +383,7 @@ form.htmx-request .btn[type=submit]::after {
 
 .inline-form { display: inline; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.actions.end { flex-wrap: nowrap; justify-content: flex-end; }
 
 /* ---- Loading: a thin bar along the top while a page is on its way ---- */
 

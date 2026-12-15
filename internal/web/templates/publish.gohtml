@@ -111,7 +111,7 @@
           <td>{{.Name}}{{if $mine}} <span class="pill pill-accent">{{t $L "voice.inUse"}}</span>{{end}}{{if .Books}}<div class="hint">{{t $L (msg "voice.books" (printf "%d" (len .Books)))}}</div>{{end}}</td>
           <td>{{template "play" (dict "Src" (printf "/voices/%s" .ID) "Label" (t $L "publish.listen"))}}</td>
           <td>
-            <div class="actions">
+            <div class="actions end">
               {{if not $mine}}
               <form class="inline-form" method="post" action="/imports/{{$p.BookID}}/voice/use">
                 <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="voice" value="{{.ID}}">
@@ -147,10 +147,12 @@
           <td class="muted">#{{.}}</td>
           <td>{{template "play" (dict "Src" (printf "/imports/%s/voice/candidates/%d" $p.BookID .) "Label" (t $L "publish.listen"))}}</td>
           <td>
+            <div class="actions end">
             <form class="inline-form" method="post" action="/imports/{{$p.BookID}}/voice/keep">
               <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="seed" value="{{.}}">
               <button class="btn btn-sm" type="submit">{{t $L "voice.keep"}}</button>
             </form>
+            </div>
           </td>
         </tr>
         {{end}}
@@ -177,7 +179,7 @@
           <td class="num">{{.Index}}</td>
           <td>{{.Title}}{{with .Made}}{{if .Model}}<div class="hint">{{.Model}} · {{or .Translator (t $L "publish.oldTranslator")}}</div>{{end}}{{end}}</td>
           <td>
-            <div class="actions">
+            <div class="actions end">
             {{if $v.Enabled}}
               {{if index $v.Voiced .Index}}{{template "play" (dict "Src" (printf "/imports/%s/audio/%d" $p.BookID .Index) "Label" (t $L "publish.listen"))}}
               {{else if eq $v.Now .Index}}<span class="pill pill-accent">{{t $L "voice.chapterNow"}}</span>
