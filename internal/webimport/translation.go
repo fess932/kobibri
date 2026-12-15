@@ -130,6 +130,8 @@ func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteI
 	if !ok {
 		return nil, nil
 	}
+	im.translating.Lock()
+	defer im.translating.Unlock()
 	p, err := ts.Progress(ctx, remoteID, opts.EditionID, opts.FromChapter, opts.ToChapter)
 	if err != nil {
 		return nil, err

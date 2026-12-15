@@ -89,9 +89,11 @@ type Importer struct {
 	stepMu     sync.Mutex
 	stepKey    string
 	stepBook   string
-	events     *events.Bus
-	wake       chan struct{}
-	challenged chan struct{}
+	// translating lets one chapter at a time reach the model.
+	translating sync.Mutex
+	events      *events.Bus
+	wake        chan struct{}
+	challenged  chan struct{}
 	// booksDir is where the assembled EPUBs live. It doubles as the library
 	// path of the web source, so the ordinary file resolution applies.
 	booksDir string
@@ -246,6 +248,9 @@ type ImportOptions struct {
 	// onProgress reports each chapter as it lands, for the interface to show.
 	onProgress func(job.Event)
 	statusKey  string
+	// noTranslation leaves the chapters to the translation queue, which
+	// takes the books in their priority order, one chapter at a time.
+	noTranslation bool
 }
 
 // Import downloads a book and files it in the library. Called again with the
@@ -260,7 +265,7 @@ func (im *Importer) Import(ctx context.Context, rawURL string, opts ImportOption
 
 	paused := im.paused(ctx, rawURL, opts.EditionID)
 	var again *novel.ChapterInfo
-	if !paused {
+	if !paused && !opts.noTranslation {
 		if again, err = im.translateNext(ctx, src, remoteID, opts); err != nil {
 			return Result{}, err
 		}

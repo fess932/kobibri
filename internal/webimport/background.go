@@ -303,6 +303,7 @@ func (im *Importer) RefreshAll(ctx context.Context) {
 
 		res, err := im.run(ctx, it.URL, ImportOptions{
 			EditionID: it.EditionID, FromChapter: it.FromChapter, ToChapter: it.ToChapter,
+			noTranslation: true,
 		})
 		switch {
 		case errors.Is(err, errAlreadyRunning):

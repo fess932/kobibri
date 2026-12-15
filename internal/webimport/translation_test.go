@@ -286,3 +286,20 @@ func TestTheTopOfTheTranslationQueueGoesFirst(t *testing.T) {
 		t.Fatalf("the moved book did not go first: %v", got)
 	}
 }
+
+func TestCheckingForNewChaptersLeavesTranslationToTheQueue(t *testing.T) {
+	ctx := context.Background()
+	src := &fakeSource{chapters: 3}
+	model := fakeModelServer(t)
+	im := newTranslatingImporter(t, src, model.URL)
+	if _, err := im.Import(ctx, fakeURL, ImportOptions{EditionID: "main"}); err != nil {
+		t.Fatal(err)
+	}
+
+	im.RefreshAll(ctx)
+
+	p, err := im.translated.Progress(ctx, "soak-1", "main", 0, 0)
+	if err != nil || p.Translated != 1 {
+		t.Fatalf("the refresh translated: %+v %v", p, err)
+	}
+}
