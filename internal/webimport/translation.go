@@ -3,6 +3,7 @@ package webimport
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,7 +34,6 @@ type translatorState struct {
 	down       bool
 	reason     string
 	since      time.Time
-	progress   map[int64]source.Progress
 	events     *events.Bus
 }
 
@@ -60,16 +60,22 @@ func (s *translatorState) set(err error) {
 	s.down, s.reason = true, err.Error()
 }
 
-func (s *translatorState) record(sourceBookID int64, p source.Progress) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.progress == nil {
-		s.progress = map[int64]source.Progress{}
+func (im *Importer) saveProgress(ctx context.Context, sourceBookID int64, p source.Progress) {
+	res, err := im.store.Writer().ExecContext(ctx, `
+		update web_imports
+		set translation_total = ?, translation_done = ?, translation_next = ?, translation_queued = ?
+		where source_book_id = ?
+		  and (translation_total is null or translation_total != ? or translation_done != ?
+		       or translation_next != ? or translation_queued != ?)`,
+		p.Total, p.Translated, p.Next, p.Queued, sourceBookID,
+		p.Total, p.Translated, p.Next, p.Queued)
+	if err != nil {
+		slog.Warn("saving translation progress", "source_book", sourceBookID, "err", err)
+		return
 	}
-	if s.progress[sourceBookID] != p {
-		s.events.Publish(events.Imports)
+	if n, _ := res.RowsAffected(); n > 0 {
+		im.events.Publish(events.Imports)
 	}
-	s.progress[sourceBookID] = p
 }
 
 type TranslatorStatus struct {
@@ -87,27 +93,30 @@ func (im *Importer) Translator() TranslatorStatus {
 	if len(im.translated) == 0 {
 		return TranslatorStatus{}
 	}
+	waiting := 0
+	_ = im.store.Reader().QueryRowContext(context.Background(),
+		`select count(*) from web_imports where translation_next != 0`).Scan(&waiting)
 	s := &im.translator
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	waiting := 0
-	for _, p := range s.progress {
-		if p.Next != 0 {
-			waiting++
-		}
-	}
 	return TranslatorStatus{
 		Enabled: true, URL: strings.Join(im.model.URLs(), ", "), Active: im.model.Active(), Model: im.model.Model(),
 		Down: s.down, Reason: s.reason, Since: s.since, Waiting: waiting,
 	}
 }
 
-func (im *Importer) TranslationProgress(sourceBookID int64) (source.Progress, bool) {
-	s := &im.translator
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	p, ok := s.progress[sourceBookID]
-	return p, ok
+func (im *Importer) TranslationProgress(ctx context.Context, sourceBookID int64) (source.Progress, bool) {
+	var total sql.NullInt64
+	var p source.Progress
+	err := im.store.Reader().QueryRowContext(ctx, `
+		select translation_total, translation_done, translation_next, translation_queued
+		from web_imports where source_book_id = ?`, sourceBookID).
+		Scan(&total, &p.Translated, &p.Next, &p.Queued)
+	if err != nil || !total.Valid {
+		return source.Progress{}, false
+	}
+	p.Total = int(total.Int64)
+	return p, true
 }
 
 func (im *Importer) Close() error {
@@ -125,17 +134,14 @@ func (im *Importer) poke() {
 	}
 }
 
-func (im *Importer) recordProgress(ctx context.Context, src novel.Source, remoteID string, sourceBookID int64, opts ImportOptions) (source.Progress, bool) {
+func (im *Importer) recordProgress(ctx context.Context, src novel.Source, remoteID string, sourceBookID int64, opts ImportOptions) {
 	ts, ok := src.(*source.Translated)
 	if !ok {
-		return source.Progress{}, false
+		return
 	}
-	p, err := ts.Progress(ctx, remoteID, opts.EditionID, opts.FromChapter, opts.ToChapter)
-	if err != nil {
-		return source.Progress{}, false
+	if p, err := ts.Progress(ctx, remoteID, opts.EditionID, opts.FromChapter, opts.ToChapter); err == nil {
+		im.saveProgress(ctx, sourceBookID, p)
 	}
-	im.translator.record(sourceBookID, p)
-	return p, true
 }
 
 func (im *Importer) prepareBook(ctx context.Context, ts *source.Translated, remoteID string, opts ImportOptions) error {
@@ -373,7 +379,7 @@ func (im *Importer) translateRound(ctx context.Context) (progressed, stuck bool)
 			stuck = true
 			continue
 		}
-		im.translator.record(it.SourceBookID, p)
+		im.saveProgress(ctx, it.SourceBookID, p)
 		if p.Next != 0 {
 			todo = append(todo, work{it, ts, remoteID, p})
 		}
@@ -424,7 +430,7 @@ func (im *Importer) translateRound(ctx context.Context) (progressed, stuck bool)
 			continue
 		}
 		if p2, err := w.ts.Progress(ctx, remoteID, it.EditionID, it.FromChapter, it.ToChapter); err == nil {
-			im.translator.record(it.SourceBookID, p2)
+			im.saveProgress(ctx, it.SourceBookID, p2)
 			if p2.Translated > p.Translated || p2.Next != p.Next || res.Added > 0 {
 				return true, false
 			}

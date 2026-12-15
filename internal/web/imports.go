@@ -288,23 +288,30 @@ func (s *Server) fillLiveImports(ctx context.Context, data *importsData) {
 	data.Pending = s.imports.PendingTranslations(ctx)
 	if imported, err := s.imports.List(ctx); err == nil {
 		data.Imported = imported
-		tracked := map[string]webimport.Imported{}
-		for _, it := range imported {
-			tracked[it.URL+"#"+it.EditionID] = it
-		}
-		for i, st := range data.Running {
-			it := tracked[st.URL+"#"+st.EditionID]
-			if st.Title == "" {
-				data.Running[i].Title = it.Title
-			}
-			data.Running[i].Pausing = it.Paused
-		}
+		withTracked(data.Running, imported)
 	}
 	if data.Tab == importsTranslating || data.Tab == importsWeb {
 		data.Imported, data.Running = splitByTranslation(data.Imported, data.Running, data.Tab == importsTranslating)
 	}
 	if history, err := s.imports.Events(ctx, importHistoryShown); err == nil {
 		data.History = history
+	}
+}
+
+func withTracked(running []webimport.Status, imported []webimport.Imported) {
+	tracked := map[string]webimport.Imported{}
+	for _, it := range imported {
+		tracked[it.URL+"#"+it.EditionID] = it
+	}
+	for i, st := range running {
+		it := tracked[st.URL+"#"+st.EditionID]
+		if st.Title == "" {
+			running[i].Title = it.Title
+		}
+		running[i].Pausing = it.Paused
+		if p := it.Translation; p != nil && st.Phase != "" {
+			running[i].Chapters, running[i].Translated, running[i].Again = p.Total, p.Translated, p.Queued
+		}
 	}
 }
 
@@ -317,17 +324,7 @@ type inWork struct {
 func (s *Server) inWork(ctx context.Context) *inWork {
 	w := &inWork{Running: s.imports.Running(), Voicing: s.imports.Voicing()}
 	if imported, err := s.imports.List(ctx); err == nil {
-		tracked := map[string]webimport.Imported{}
-		for _, it := range imported {
-			tracked[it.URL+"#"+it.EditionID] = it
-		}
-		for i, st := range w.Running {
-			it := tracked[st.URL+"#"+st.EditionID]
-			if st.Title == "" {
-				w.Running[i].Title = it.Title
-			}
-			w.Running[i].Pausing = it.Paused
-		}
+		withTracked(w.Running, imported)
 	}
 	queue, err := s.imports.Queue(ctx)
 	if err != nil {

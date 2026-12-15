@@ -572,7 +572,8 @@ func (im *Importer) List(ctx context.Context) ([]Imported, error) {
 	rows, err := im.store.Reader().QueryContext(ctx, `
 		select coalesce(sb.book_id, ''), w.source_book_id, w.url, w.edition_id, w.provider,
 		       w.job_dir, sb.title, w.chapters_total, w.chapters_done, w.last_error,
-		       w.updated_at, w.checked_at, w.from_chapter, w.to_chapter, w.paused, w.priority
+		       w.updated_at, w.checked_at, w.from_chapter, w.to_chapter, w.paused, w.priority,
+		       w.translation_total, w.translation_done, w.translation_next, w.translation_queued
 		from web_imports w
 		join source_books sb on sb.id = w.source_book_id
 		order by w.updated_at desc`)
@@ -584,12 +585,16 @@ func (im *Importer) List(ctx context.Context) ([]Imported, error) {
 	var out []Imported
 	for rows.Next() {
 		var i Imported
+		var total sql.NullInt64
+		var p source.Progress
 		if err := rows.Scan(&i.BookID, &i.SourceBookID, &i.URL, &i.EditionID, &i.Provider,
 			&i.JobDir, &i.Title, &i.ChaptersTotal, &i.ChaptersDone, &i.LastError,
-			&i.UpdatedAt, &i.CheckedAt, &i.FromChapter, &i.ToChapter, &i.Paused, &i.Priority); err != nil {
+			&i.UpdatedAt, &i.CheckedAt, &i.FromChapter, &i.ToChapter, &i.Paused, &i.Priority,
+			&total, &p.Translated, &p.Next, &p.Queued); err != nil {
 			return nil, err
 		}
-		if p, ok := im.TranslationProgress(i.SourceBookID); ok {
+		if total.Valid {
+			p.Total = int(total.Int64)
 			i.Translation = &p
 		}
 		out = append(out, i)
