@@ -34,6 +34,7 @@ type Publication struct {
 	Chapters      []PublishedChapter
 	Queued        int
 	Collisions    []string
+	Mismatches    []string
 }
 
 type PublishedChapter struct {
@@ -103,6 +104,9 @@ func (im *Importer) Publication(ctx context.Context, bookID string) (*Publicatio
 				sources = append(sources, e.Source)
 			}
 			pub.Collisions = append(pub.Collisions, strings.Join(sources, ", ")+" → "+c[0].Target)
+		}
+		for _, m := range g.Mismatches() {
+			pub.Mismatches = append(pub.Mismatches, m[0].Source+" → "+m[0].Target+" · "+m[1].Source+" → "+m[1].Target)
 		}
 	}
 	for _, ch := range st.Chapters {

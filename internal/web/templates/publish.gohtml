@@ -59,7 +59,13 @@
 {{if $p.Collisions}}
 <section class="card">
   <div class="card-head"><div><h2>{{t $L "publish.collisions"}}</h2><p>{{t $L "publish.collisionsHint"}}</p></div></div>
-  <ul class="stack">{{range $p.Collisions}}<li>{{.}}</li>{{end}}</ul>
+  <div class="card-body"><ul class="stack">{{range $p.Collisions}}<li>{{.}}</li>{{end}}</ul></div>
+</section>
+{{end}}
+{{if $p.Mismatches}}
+<section class="card">
+  <div class="card-head"><div><h2>{{t $L "publish.mismatches"}}</h2><p>{{t $L "publish.mismatchesHint"}}</p></div></div>
+  <div class="card-body"><ul class="stack">{{range $p.Mismatches}}<li>{{.}}</li>{{end}}</ul></div>
 </section>
 {{end}}
 

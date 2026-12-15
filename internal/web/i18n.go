@@ -366,6 +366,8 @@ var catalog = map[string]map[Lang]string{
 	"publish.siteFeed":         {LangEN: "Chapters for the ranobelib upload", LangRU: "Главы для заливки на ranobelib"},
 	"publish.siteFeedHint":     {LangEN: "Readable from ranobelib.me without signing in, for a day or so. Opening this page again gives a fresh link.", LangRU: "Читается со страниц ranobelib.me без входа, примерно сутки. Открой страницу заново, чтобы получить свежую ссылку."},
 	"publish.collisions":       {LangEN: "Different terms, one translation", LangRU: "Разные термины, один перевод"},
+	"publish.mismatches":       {LangEN: "One name, two spellings", LangRU: "Одно имя, два написания"},
+	"publish.mismatchesHint":   {LangEN: "A term is translated one way on its own and another way inside a longer term. Give both the same form and lock them.", LangRU: "Термин переведён одним образом отдельно и другим внутри длинного термина. Дайте обоим одну форму и закрепите."},
 	"publish.collisionsHint":   {LangEN: "The glossary gives these the same Russian form. If they are different things, give each its own and lock it: chapters using the old form are queued again by themselves.", LangRU: "В глоссарии у них одна русская форма. Если это разные вещи, дайте каждой свою и закрепите: главы со старой формой сами встанут в очередь на повторный перевод."},
 	"publish.oldTranslator":    {LangEN: "translator version not recorded", LangRU: "версия переводчика не записана"},
 	"publish.cover":            {LangEN: "Cover", LangRU: "Обложка"},
