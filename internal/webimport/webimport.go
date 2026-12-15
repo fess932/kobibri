@@ -436,6 +436,7 @@ func (im *Importer) Import(ctx context.Context, rawURL string, opts ImportOption
 	// the cached kepub on the way, since that is keyed by the file's mtime.
 	if unchanged {
 		im.recordCheck(ctx, existing.SourceBookID)
+		im.recordProgress(ctx, src, remoteID, existing.SourceBookID, opts)
 		slog.Info("no new chapters", "url", rawURL, "title", state.Book.Title,
 			"chapters", after.Done)
 		return Result{
@@ -475,6 +476,7 @@ func (im *Importer) Import(ctx context.Context, rawURL string, opts ImportOption
 		change.Kind, change.Detail = EventRetranslated, chapterTitle(state.Chapters, again.Index)
 	}
 	im.addEvent(ctx, sourceBookID, change)
+	im.recordProgress(ctx, src, remoteID, sourceBookID, opts)
 	if im.onRebuilt != nil {
 		im.onRebuilt()
 	}

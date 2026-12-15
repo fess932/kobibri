@@ -125,6 +125,16 @@ func (im *Importer) poke() {
 	}
 }
 
+func (im *Importer) recordProgress(ctx context.Context, src novel.Source, remoteID string, sourceBookID int64, opts ImportOptions) {
+	ts, ok := src.(*source.Translated)
+	if !ok {
+		return
+	}
+	if p, err := ts.Progress(ctx, remoteID, opts.EditionID, opts.FromChapter, opts.ToChapter); err == nil {
+		im.translator.record(sourceBookID, p)
+	}
+}
+
 func (im *Importer) prepareBook(ctx context.Context, ts *source.Translated, remoteID string, opts ImportOptions) error {
 	im.runner.update(opts.statusKey, func(st *Status) { st.Waiting = true })
 	im.translating.Lock()

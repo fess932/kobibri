@@ -321,3 +321,27 @@ func TestCheckingForNewChaptersLeavesTranslationToTheQueue(t *testing.T) {
 		t.Fatalf("the refresh translated: %+v %v", p, err)
 	}
 }
+
+func TestANewBookIsInTheQueueAtOnce(t *testing.T) {
+	ctx := context.Background()
+	im := newTranslatingImporter(t, &fakeSource{chapters: 3}, fakeModelServer(t).URL)
+	first, err := im.Import(ctx, fakeURL, ImportOptions{EditionID: "main", ToChapter: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue, err := im.TranslationQueue(ctx)
+	if err != nil || len(queue) != 1 || queue[0].Translation.Next != 1 {
+		t.Fatalf("a new book waits outside the queue: %+v %v", queue, err)
+	}
+	if err := im.StartRange(ctx, first.BookID, 1, 3); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); im.Busy(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the range change did not finish")
+		}
+	}
+	if queue, _ := im.TranslationQueue(ctx); len(queue) != 1 || queue[0].Translation.Total != 3 {
+		t.Fatalf("the queue does not see the wider range: %+v", queue)
+	}
+}
