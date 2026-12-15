@@ -71,17 +71,12 @@ func (im *Importer) loadToken(ctx context.Context) {
 // its options, and swapping the registry wholesale means a download already
 // running keeps the client it started with.
 func (im *Importer) rebuildRegistry() {
-	var opts []ranobelib.Option
-	if token := im.token.get(); token != "" {
-		opts = append(opts, ranobelib.WithToken(token))
-	}
-
 	registry := &novel.Registry{}
-	registry.Register(ranobelib.NewSource(opts...))
-	if im.translated != nil {
-		registry.Register(im.translated)
-	} else if im.foreign != nil {
-		registry.Register(im.foreign)
+	for _, s := range im.sources {
+		registry.Register(s)
+	}
+	if token := im.token.get(); token != "" {
+		registry.Register(ranobelib.NewSource(ranobelib.WithToken(token)))
 	}
 
 	im.mu.Lock()

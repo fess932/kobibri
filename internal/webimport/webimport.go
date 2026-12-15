@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -24,7 +25,7 @@ import (
 	"github.com/fess932/novelkit/imagex"
 	"github.com/fess932/novelkit/job"
 	"github.com/fess932/novelkit/novel"
-	"github.com/fess932/novelkit/sources/freewebnovel"
+	"github.com/fess932/novelkit/sources/all"
 	"github.com/fess932/ntranslate/llm"
 	"github.com/fess932/ntranslate/source"
 	"github.com/fess932/ntranslate/translate"
@@ -84,8 +85,9 @@ type Importer struct {
 	runner    *runner
 	onRebuilt func()
 
-	foreign    *freewebnovel.Source
-	translated *source.Translated
+	sources    []novel.Source
+	closers    []io.Closer
+	translated map[string]*source.Translated
 	model      *llm.Pool
 	translator translatorState
 	stepMu     sync.Mutex
@@ -140,17 +142,29 @@ func New(opts Options) (*Importer, error) {
 	im.events = opts.Events
 	im.runner.events = opts.Events
 	im.translator.events = opts.Events
-	im.foreign = freewebnovel.NewSource(browserOption(opts.Browser), freewebnovel.WithNotifier(im.browserNotice))
+	var tr *translate.Translator
 	if opts.TranslateURL != "" {
 		im.model = llm.NewPool(llm.SplitURLs(opts.TranslateURL), opts.TranslateModel)
-		tr := translate.New(im.model)
+		tr = translate.New(im.model)
 		tr.Progress = im.onStep
 		tr.Log = im.logTranslator
-		im.translated = source.Wrap(im.foreign, filepath.Join(opts.Root, "translations"), tr)
-		im.translated.Model = opts.TranslateModel
 		if opts.TTSURL != "" && opts.TTSModel != "" {
 			im.tts = &audiobook.TTS{URL: strings.TrimSuffix(opts.TTSURL, "/"), Model: opts.TTSModel, Client: &http.Client{Timeout: 30 * time.Minute}}
 		}
+	}
+	im.translated = map[string]*source.Translated{}
+	for _, site := range all.New(all.Options{Browser: opts.Browser, Notify: im.browserNotice}) {
+		if c, ok := site.Source.(io.Closer); ok {
+			im.closers = append(im.closers, c)
+		}
+		if tr == nil || site.Language == source.Language {
+			im.sources = append(im.sources, site.Source)
+			continue
+		}
+		ts := source.Wrap(site.Source, filepath.Join(opts.Root, "translations"), tr)
+		ts.Model = opts.TranslateModel
+		im.translated[ts.ID()] = ts
+		im.sources = append(im.sources, ts)
 	}
 	im.library = &audiobook.Library{Root: filepath.Join(opts.Root, "audio")}
 	im.voice.making, im.voice.failed, im.voice.took = map[string]bool{}, map[string]string{}, map[string]time.Duration{}
@@ -873,22 +887,13 @@ func calibreIDFor(rawURL string) int64 {
 
 var _ = time.Now
 
-func browserOption(browser string) freewebnovel.Option {
-	for _, scheme := range []string{"http://", "https://", "ws://", "wss://"} {
-		if strings.HasPrefix(browser, scheme) {
-			return freewebnovel.WithRemoteBrowser(browser)
-		}
-	}
-	return freewebnovel.WithBrowser(browser)
-}
-
 var (
 	lookupTimeout   = 2 * time.Minute
 	challengeWindow = 30 * time.Second
 )
 
-func (im *Importer) browserNotice(n freewebnovel.Notice) {
-	slog.Debug("freewebnovel", "kind", n.Kind, "msg", n.Message, "attempt", n.Attempt)
+func (im *Importer) browserNotice(site string, n all.Notice) {
+	slog.Debug(site, "kind", n.Kind, "msg", n.Message, "attempt", n.Attempt)
 	if n.Kind == "challenge" {
 		select {
 		case im.challenged <- struct{}{}:

@@ -249,7 +249,7 @@ func chapterFileName(index int, title string) string {
 }
 
 func (im *Importer) IsTranslation(ctx context.Context, bookID string) bool {
-	if im.translated == nil {
+	if len(im.translated) == 0 {
 		return false
 	}
 	var provider string
@@ -257,5 +257,5 @@ func (im *Importer) IsTranslation(ctx context.Context, bookID string) bool {
 		select w.provider from web_imports w
 		join source_books sb on sb.id = w.source_book_id
 		where sb.book_id = ? limit 1`, bookID).Scan(&provider)
-	return err == nil && provider == im.translated.ID()
+	return err == nil && im.translated[provider] != nil
 }

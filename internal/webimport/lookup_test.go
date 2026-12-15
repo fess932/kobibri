@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/fess932/novelkit/novel"
-	"github.com/fess932/novelkit/sources/freewebnovel"
+	"github.com/fess932/novelkit/sources/all"
 )
 
 type stuckSource struct {
@@ -18,7 +18,7 @@ type stuckSource struct {
 
 func (s *stuckSource) Book(ctx context.Context, _ string) (*novel.Book, error) {
 	if s.challenge {
-		s.im.browserNotice(freewebnovel.Notice{Kind: "challenge"})
+		s.im.browserNotice("freewebnovel", all.Notice{Kind: "challenge"})
 	}
 	<-ctx.Done()
 	return nil, ctx.Err()

@@ -65,10 +65,18 @@ func newTranslatingImporter(t *testing.T, src *fakeSource, modelURL string) *Imp
 	im.model = llm.NewPool([]string{modelURL}, "test-model")
 	tr := translate.New(im.model)
 	tr.Progress = im.onStep
-	im.translated = source.Wrap(src, filepath.Join(t.TempDir(), "translations"), tr)
+	ts := source.Wrap(src, filepath.Join(t.TempDir(), "translations"), tr)
+	im.translated = map[string]*source.Translated{ts.ID(): ts}
 	im.registry = &novel.Registry{}
-	im.registry.Register(im.translated)
+	im.registry.Register(ts)
 	return im
+}
+
+func translatedOf(im *Importer) *source.Translated {
+	for _, ts := range im.translated {
+		return ts
+	}
+	return nil
 }
 
 func TestTranslatedImportGrowsAChapterAtATime(t *testing.T) {
@@ -85,7 +93,7 @@ func TestTranslatedImportGrowsAChapterAtATime(t *testing.T) {
 		t.Fatalf("first import: %+v", first)
 	}
 
-	chapterOne := filepath.Join(im.translated.BookDir("soak-1"), "main", "c1.json")
+	chapterOne := filepath.Join(translatedOf(im).BookDir("soak-1"), "main", "c1.json")
 	before, err := os.ReadFile(chapterOne)
 	if err != nil {
 		t.Fatal(err)
@@ -298,7 +306,7 @@ func TestCheckingForNewChaptersLeavesTranslationToTheQueue(t *testing.T) {
 
 	im.RefreshAll(ctx)
 
-	p, err := im.translated.Progress(ctx, "soak-1", "main", 0, 0)
+	p, err := translatedOf(im).Progress(ctx, "soak-1", "main", 0, 0)
 	if err != nil || p.Translated != 1 {
 		t.Fatalf("the refresh translated: %+v %v", p, err)
 	}

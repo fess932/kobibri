@@ -84,7 +84,7 @@ type TranslatorStatus struct {
 }
 
 func (im *Importer) Translator() TranslatorStatus {
-	if im.translated == nil {
+	if len(im.translated) == 0 {
 		return TranslatorStatus{}
 	}
 	s := &im.translator
@@ -111,10 +111,11 @@ func (im *Importer) TranslationProgress(sourceBookID int64) (source.Progress, bo
 }
 
 func (im *Importer) Close() error {
-	if im.foreign == nil {
-		return nil
+	var errs []error
+	for _, c := range im.closers {
+		errs = append(errs, c.Close())
 	}
-	return im.foreign.Close()
+	return errors.Join(errs...)
 }
 
 func (im *Importer) poke() {
@@ -193,7 +194,7 @@ func (im *Importer) translateNext(ctx context.Context, src novel.Source, remoteI
 }
 
 func (im *Importer) RunTranslation(ctx context.Context) {
-	if im.translated == nil {
+	if len(im.translated) == 0 {
 		return
 	}
 	for {
@@ -296,6 +297,7 @@ func (im *Importer) translateRound(ctx context.Context) (progressed, stuck bool)
 	pending := len(im.pending(ctx)) > 0
 	type work struct {
 		it       Imported
+		ts       *source.Translated
 		remoteID string
 		p        source.Progress
 	}
@@ -304,14 +306,15 @@ func (im *Importer) translateRound(ctx context.Context) (progressed, stuck bool)
 		if ctx.Err() != nil {
 			return false, false
 		}
-		if it.Provider != im.translated.ID() || it.Paused {
+		ts := im.translated[it.Provider]
+		if ts == nil || it.Paused {
 			continue
 		}
-		remoteID, ok := im.translated.ParseRef(it.URL)
+		remoteID, ok := ts.ParseRef(it.URL)
 		if !ok {
 			continue
 		}
-		p, err := im.translated.Progress(ctx, remoteID, it.EditionID, it.FromChapter, it.ToChapter)
+		p, err := ts.Progress(ctx, remoteID, it.EditionID, it.FromChapter, it.ToChapter)
 		if err != nil {
 			slog.Warn("translation progress", "url", it.URL, "err", err)
 			stuck = true
@@ -319,7 +322,7 @@ func (im *Importer) translateRound(ctx context.Context) (progressed, stuck bool)
 		}
 		im.translator.record(it.SourceBookID, p)
 		if p.Next != 0 {
-			todo = append(todo, work{it, remoteID, p})
+			todo = append(todo, work{it, ts, remoteID, p})
 		}
 	}
 	voice, voiceStuck := im.voiceTodo(ctx)
@@ -367,7 +370,7 @@ func (im *Importer) translateRound(ctx context.Context) (progressed, stuck bool)
 			stuck = true
 			continue
 		}
-		if p2, err := im.translated.Progress(ctx, remoteID, it.EditionID, it.FromChapter, it.ToChapter); err == nil {
+		if p2, err := w.ts.Progress(ctx, remoteID, it.EditionID, it.FromChapter, it.ToChapter); err == nil {
 			im.translator.record(it.SourceBookID, p2)
 			if p2.Translated > p.Translated || p2.Next != p.Next || res.Added > 0 {
 				return true, false
@@ -420,7 +423,7 @@ func byPriority(imports []Imported) {
 }
 
 func (im *Importer) TranslationQueue(ctx context.Context) ([]Imported, error) {
-	if im.translated == nil {
+	if len(im.translated) == 0 {
 		return nil, nil
 	}
 	imports, err := im.List(ctx)
@@ -430,7 +433,7 @@ func (im *Importer) TranslationQueue(ctx context.Context) ([]Imported, error) {
 	byPriority(imports)
 	var queue []Imported
 	for _, it := range imports {
-		if it.Provider == im.translated.ID() && it.Translation != nil && (it.Translation.Next != 0 || it.Translation.Queued > 0) {
+		if im.translated[it.Provider] != nil && it.Translation != nil && (it.Translation.Next != 0 || it.Translation.Queued > 0) {
 			queue = append(queue, it)
 		}
 	}

@@ -373,8 +373,8 @@ person the server belongs to, and UTC would put an evening's reading on the wron
   translation's list and is stored, because every check plans again and a plan with no range
   widens the book back to chapter one. Only a first chapter: runs to the end and is checked.
   A last chapter set: downloaded once, never checked.
-- **Translation** (`fess932/ntranslate`): an English source (freewebnovel.com) is registered
-  wrapped in `source.Translated`, whose chapter list stops where the translation has got to —
+- **Translation** (`fess932/ntranslate`): every source whose books are not Russian
+  (freewebnovel.com English, bqgrar.cc Chinese) is registered wrapped in `source.Translated`, whose chapter list stops where the translation has got to —
   so a translated chapter is, to novelkit, a newly published one, and the serial machinery
   above applies unchanged. Each import translates one chapter, then rebuilds (owner,
   2026-12-05: one chapter at a time; the device fetches when the reader syncs). A translated
@@ -385,7 +385,7 @@ person the server belongs to, and UTC would put an evening's reading on the wron
   made meanwhile waits in kv `webimport:pending_translations`. Thinking is off: about 4x
   faster on gemma-4-12b for a small loss. Every glossary entry a chapter uses gets one second
   look from the model (fix or drop, then `checked`), in one short request per chapter: unchecked
-  entries made bad translations book-wide (2026-12-15, ntranslate v0.6.0). The browser for freewebnovel is a separate
+  entries made bad translations book-wide (2026-12-15, ntranslate v0.6.0). The browser for the browser sources (freewebnovel, bqgrar) is a separate
   Chromium container, `deploy/chrome` (`KOBIBRI_BROWSER=http://chrome:9222`): Chromium in
   the image took it from 29 MB to 752 MB. A path there still means a local executable. Not headless-shell: from the
   server freewebnovel never got past its Cloudflare page with it (2026-12-05).
@@ -538,3 +538,4 @@ Newest last. One or two lines each — what changed and the non-obvious why.
 - Each translated piece is shown: 4 earlier paragraph pairs sharing its rarer words (translation memory, from chapters before it, not queued ones nor paragraphs with recorded problems), the 2 paragraphs before it, and summaries of the last 3 chapters (one extra model call per chapter, kept in the record). Research behind it: a 12B model gains from a few close examples; self-review and best-of-N cost too much for what they give.
 - Voicing (`internal/audiobook`, off per book, `KOBIBRI_TTS_URL` is the llama-server root holding the TTS model `KOBIBRI_TTS_MODEL`, without `/v1`): Fish Drama 3 through `/tts`, one voice for the whole book, owner's choice 2026-12-15 over a voice per character, which came out uneven. It takes its place in the video card queue (`web_imports.voice_priority`, beside `priority`; a book switched on or a chapter asked for joins at the end), under the same lock, so Gemma and Drama never meet on the GPU; the router swaps them (a few seconds each way). The lock also holds translation on other servers while a chapter is voiced, ~14 min. Markup is code (Russian dialogue typography: narration tag 0, lines of neighbouring paragraphs alternate tags 1 and 2 to change the delivery); Gemma only spells numbers out, ten chapters ahead, so the models swap rarely. A reference is ≤30 s (Drama cuts the rest, and the transcript would no longer match) with its transcript tagged `<|speaker:0..2|>`: a tag missing from it gets a random voice, so missing tags fall back to 0. Voices live in a library under `<imports>/audio/voices`, shared by books: candidates read the first three sentences of the annotation (≤85 characters each, about 25 s: four came out 38 s for a slow voice) with seeds, or an uploaded sample with its text. Prototype and measurements: `tools/audiobook`.
 - Only the video card is one job at a time (`translating` lock: translation, markup, voicing); the imports pages show its queue and what runs now above the tabs, and nothing when idle. Sites are not: each novelkit source keeps one request at a time to its own site, and the periodic check walks books one at a time per site, the sites side by side.
+- Sources come from novelkit `sources/all`, so a new site arrives with a novelkit bump and no kobibri change; only ranobelib is rebuilt here, for its token. A Chinese book (bqgrar, 2026-12-15) is translated by the same ntranslate, which tells Chinese from the text (v0.11.0): Palladius names, and the model finds new names itself since Chinese has no capital letters.

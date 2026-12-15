@@ -44,7 +44,7 @@ func TestRetranslatedChapterReachesTheBook(t *testing.T) {
 	if pub, _ := im.Publication(ctx, first.BookID); pub.Queued != 1 || !pub.Chapters[0].Queued {
 		t.Fatalf("chapter 1 is not shown as queued: %+v", pub.Chapters)
 	}
-	chapterTwo := filepath.Join(im.translated.BookDir("soak-1"), "main", "c2.json")
+	chapterTwo := filepath.Join(translatedOf(im).BookDir("soak-1"), "main", "c2.json")
 	untouched, _ := os.ReadFile(chapterTwo)
 
 	for progressed, _ := im.translateRound(ctx); progressed; progressed, _ = im.translateRound(ctx) {
