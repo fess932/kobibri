@@ -125,3 +125,63 @@
   setInterval(tickClocks, 1000);
   dropFlashFromURL();
 })();
+
+(function () {
+  var audio = new Audio();
+  audio.preload = "none";
+
+  function clock(s) {
+    if (!isFinite(s)) return "";
+    s = Math.floor(s);
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+
+  function current() {
+    if (!audio.src) return null;
+    return Array.prototype.find.call(document.querySelectorAll(".play[data-src]"), function (b) {
+      return new URL(b.dataset.src, location.href).href === audio.src;
+    }) || null;
+  }
+
+  function paint() {
+    document.querySelectorAll(".play.is-on").forEach(function (b) { b.classList.remove("is-on"); });
+    var b = current();
+    if (!b) return;
+    var playing = !audio.paused;
+    b.classList.toggle("is-on", playing || audio.currentTime > 0);
+    b.setAttribute("aria-pressed", playing ? "true" : "false");
+    b.querySelector(".play-icon").textContent = playing ? "❚❚" : "▶";
+    var left = audio.duration - audio.currentTime;
+    b.querySelector(".play-time").textContent = audio.currentTime > 0 && isFinite(left) ? clock(audio.currentTime) + " / " + clock(audio.duration) : b.dataset.label;
+    b.style.setProperty("--p", audio.duration ? (audio.currentTime / audio.duration * 100) + "%" : "0%");
+  }
+
+  function reset(b) {
+    if (!b) return;
+    b.querySelector(".play-icon").textContent = "▶";
+    b.querySelector(".play-time").textContent = b.dataset.label;
+    b.setAttribute("aria-pressed", "false");
+    b.style.setProperty("--p", "0%");
+  }
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest(".play[data-src]");
+    if (!b) return;
+    e.preventDefault();
+    var was = current();
+    if (was === b) {
+      if (audio.paused) audio.play(); else audio.pause();
+      return;
+    }
+    audio.pause();
+    reset(was);
+    audio.src = b.dataset.src;
+    audio.play();
+  });
+
+  ["play", "pause", "timeupdate", "loadedmetadata", "ended"].forEach(function (ev) {
+    audio.addEventListener(ev, paint);
+  });
+  audio.addEventListener("ended", function () { reset(current()); audio.currentTime = 0; });
+  document.addEventListener("htmx:after:swap", paint);
+})();

@@ -57,13 +57,13 @@ func TestVoicingRunsOnlyWhenSwitchedOnAndVoicesEveryTranslatedChapter(t *testing
 	defer tts.Close()
 	im.tts = &audiobook.TTS{URL: tts.URL, Model: "drama"}
 
-	if did, _ := im.voiceRound(ctx); did {
+	if did, _ := im.voiceRound(ctx, false); did {
 		t.Fatal("voiced a book nobody switched on")
 	}
 	if err := im.SetVoicing(ctx, res.BookID, true); err != nil {
 		t.Fatal(err)
 	}
-	if did, _ := im.voiceRound(ctx); did {
+	if did, _ := im.voiceRound(ctx, false); did {
 		t.Fatal("voiced a book with no voice chosen")
 	}
 	id, err := im.library.Add("Голос", silentWAV(3), "Раз. Два. Три. Четыре.")
@@ -73,8 +73,29 @@ func TestVoicingRunsOnlyWhenSwitchedOnAndVoicesEveryTranslatedChapter(t *testing
 	if err := im.UseVoice(res.BookID, id); err != nil {
 		t.Fatal(err)
 	}
+	if err := im.SetVoicing(ctx, res.BookID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := im.VoiceChapter(ctx, res.BookID, 2); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := im.VoiceState(ctx, res.BookID); !st.Wanted[2] {
+		t.Error("the asked chapter is not shown as queued")
+	}
+	if did, _ := im.voiceRound(ctx, true); !did {
+		t.Fatal("the asked chapter was not voiced")
+	}
+	if st, _ := im.VoiceState(ctx, res.BookID); !st.Voiced[2] || st.Voiced[1] || st.Wanted[2] {
+		t.Errorf("after the asked chapter: %+v", st)
+	}
+	if did, _ := im.voiceRound(ctx, false); did {
+		t.Error("voiced a book switched off")
+	}
+	if err := im.SetVoicing(ctx, res.BookID, true); err != nil {
+		t.Fatal(err)
+	}
 	rounds := 0
-	for did, stuck := im.voiceRound(ctx); did; did, stuck = im.voiceRound(ctx) {
+	for did, stuck := im.voiceRound(ctx, false); did; did, stuck = im.voiceRound(ctx, false) {
 		if stuck {
 			t.Fatal("stuck")
 		}
@@ -84,13 +105,13 @@ func TestVoicingRunsOnlyWhenSwitchedOnAndVoicesEveryTranslatedChapter(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rounds != 2 || !st.Voiced[1] || !st.Voiced[2] || !st.Voicing || st.Voice == nil || st.Voice.ID != id {
+	if rounds != 1 || !st.Voiced[1] || !st.Voiced[2] || !st.Voicing || st.Voice == nil || st.Voice.ID != id {
 		t.Errorf("after voicing: rounds %d, state %+v", rounds, st)
 	}
 	if calls.Load() == 0 {
 		t.Error("the voice model was never asked")
 	}
-	if did, _ := im.voiceRound(ctx); did {
+	if did, _ := im.voiceRound(ctx, false); did {
 		t.Error("voiced a chapter twice")
 	}
 }

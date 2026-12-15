@@ -9,6 +9,9 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,7 +25,11 @@ const (
 	voiceRetry      = 5 * time.Minute
 )
 
-var ErrVoiceOff = errors.New("webimport: voicing is not set up")
+var (
+	ErrVoiceOff      = errors.New("webimport: voicing is not set up")
+	ErrNoBookVoice   = errors.New("webimport: the book has no voice yet")
+	ErrNotTranslated = errors.New("webimport: the chapter is not translated yet")
+)
 
 type voicing struct {
 	mu        sync.Mutex
@@ -41,6 +48,8 @@ type VoiceState struct {
 	Failed     string
 	Voicing    bool
 	Voiced     map[int]bool
+	Wanted     map[int]bool
+	Now        int
 	Chapter    string
 }
 
@@ -50,7 +59,7 @@ func (im *Importer) VoiceState(ctx context.Context, bookID string) (VoiceState, 
 	if im.tts == nil {
 		return VoiceState{}, nil
 	}
-	st := VoiceState{Enabled: true, Voiced: map[int]bool{}}
+	st := VoiceState{Enabled: true, Voiced: map[int]bool{}, Wanted: map[int]bool{}}
 	lib, err := im.library.Voices()
 	if err != nil {
 		return st, err
@@ -64,8 +73,11 @@ func (im *Importer) VoiceState(ctx context.Context, bookID string) (VoiceState, 
 	st.Candidates = im.library.Candidates(bookID)
 	im.voice.mu.Lock()
 	st.Making, st.Failed = im.voice.making[bookID], im.voice.failed[bookID]
-	if im.voice.chapterOn != "" {
+	if book, index, ok := strings.Cut(im.voice.chapterOn, "#"); ok {
 		st.Chapter = im.voice.chapterOn
+		if book == bookID {
+			st.Now, _ = strconv.Atoi(index)
+		}
 	}
 	im.voice.mu.Unlock()
 	err = im.store.Reader().QueryRowContext(ctx, `
@@ -78,8 +90,13 @@ func (im *Importer) VoiceState(ctx context.Context, bookID string) (VoiceState, 
 	for _, e := range entries {
 		var n int
 		var ext string
-		if _, err := fmt.Sscanf(e.Name(), "%05d.%s", &n, &ext); err == nil && (ext == "opus" || ext == "wav") {
-			st.Voiced[n] = true
+		if _, err := fmt.Sscanf(e.Name(), "%05d.%s", &n, &ext); err == nil {
+			switch ext {
+			case "opus", "wav":
+				st.Voiced[n] = true
+			case "want":
+				st.Wanted[n] = true
+			}
 		}
 	}
 	return st, nil
@@ -182,7 +199,37 @@ func (im *Importer) SetVoicing(ctx context.Context, bookID string, on bool) erro
 	return nil
 }
 
-func (im *Importer) voiceRound(ctx context.Context) (progressed, stuck bool) {
+func (im *Importer) VoiceChapter(ctx context.Context, bookID string, index int) error {
+	if im.tts == nil {
+		return ErrVoiceOff
+	}
+	if im.library.BookVoice(bookID) == "" {
+		return ErrNoBookVoice
+	}
+	p, _, err := im.openPublishing(ctx, bookID)
+	if err != nil {
+		return err
+	}
+	done := false
+	for _, ch := range p.job.State().Chapters {
+		done = done || ch.Index == index && ch.Done
+	}
+	if !done {
+		return ErrNotTranslated
+	}
+	if err := im.library.Want(bookID, index); err != nil {
+		return err
+	}
+	im.voice.mu.Lock()
+	im.voice.failedAt = time.Time{}
+	delete(im.voice.failed, bookID)
+	im.voice.mu.Unlock()
+	im.events.Publish(events.Imports)
+	im.poke()
+	return nil
+}
+
+func (im *Importer) voiceRound(ctx context.Context, askedOnly bool) (progressed, stuck bool) {
 	if im.tts == nil {
 		return false, false
 	}
@@ -192,6 +239,13 @@ func (im *Importer) voiceRound(ctx context.Context) (progressed, stuck bool) {
 		return false, true
 	}
 	im.voice.mu.Unlock()
+	var tasks []voiceTask
+	for book, asked := range im.library.Wanted() {
+		tasks = append(tasks, voiceTask{book, asked})
+	}
+	if askedOnly {
+		return im.voiceTasks(ctx, tasks)
+	}
 	rows, err := im.store.Reader().QueryContext(ctx, `
 		select sb.book_id from web_imports w join source_books sb on sb.id = w.source_book_id
 		where w.voiced = 1 order by w.priority`)
@@ -199,20 +253,29 @@ func (im *Importer) voiceRound(ctx context.Context) (progressed, stuck bool) {
 		slog.Error("listing books to voice", "err", err)
 		return false, true
 	}
-	var books []string
 	for rows.Next() {
 		var id string
 		if rows.Scan(&id) == nil {
-			books = append(books, id)
+			tasks = append(tasks, voiceTask{book: id})
 		}
 	}
 	_ = rows.Close()
-	for _, bookID := range books {
+	return im.voiceTasks(ctx, tasks)
+}
+
+type voiceTask struct {
+	book  string
+	asked []int
+}
+
+func (im *Importer) voiceTasks(ctx context.Context, tasks []voiceTask) (progressed, stuck bool) {
+	for _, tk := range tasks {
+		bookID := tk.book
 		voiceID := im.library.BookVoice(bookID)
 		if voiceID == "" {
 			continue
 		}
-		did, err := im.voiceNext(ctx, bookID, voiceID)
+		did, err := im.voiceNext(ctx, bookID, voiceID, tk.asked)
 		if err != nil {
 			slog.Warn("voicing a chapter", "book", bookID, "err", err)
 			im.voice.mu.Lock()
@@ -229,14 +292,18 @@ func (im *Importer) voiceRound(ctx context.Context) (progressed, stuck bool) {
 	return false, false
 }
 
-func (im *Importer) voiceNext(ctx context.Context, bookID, voiceID string) (bool, error) {
+func (im *Importer) voiceNext(ctx context.Context, bookID, voiceID string, asked []int) (bool, error) {
 	p, _, err := im.openPublishing(ctx, bookID)
 	if err != nil {
 		return false, err
 	}
 	var todo []int
 	for _, ch := range p.job.State().Chapters {
-		if _, ok := im.library.ChapterAudio(bookID, ch.Index); ch.Done && !ok {
+		_, voiced := im.library.ChapterAudio(bookID, ch.Index)
+		if asked != nil && slices.Contains(asked, ch.Index) && voiced {
+			im.library.Unwant(bookID, ch.Index)
+		}
+		if ch.Done && !voiced && (asked == nil || slices.Contains(asked, ch.Index)) {
 			todo = append(todo, ch.Index)
 		}
 	}
@@ -286,6 +353,7 @@ func (im *Importer) voiceNext(ctx context.Context, bookID, voiceID string) (bool
 	if err != nil {
 		return false, err
 	}
+	im.library.Unwant(bookID, index)
 	d, _ := audiobook.Duration(wav)
 	slog.Info("voiced a chapter", "book", bookID, "chapter", index, "audio", d.Round(time.Second), "took", time.Since(began).Round(time.Second), "file", filepath.Base(out))
 	return true, nil

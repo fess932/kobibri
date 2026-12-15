@@ -281,3 +281,28 @@ func Tags(refText string) map[int]bool {
 	}
 	return out
 }
+
+func (l *Library) Want(bookID string, index int) error {
+	base := l.ChapterBase(bookID, index)
+	if err := os.MkdirAll(filepath.Dir(base), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(base+".want", nil, 0o644)
+}
+
+func (l *Library) Unwant(bookID string, index int) {
+	_ = os.Remove(l.ChapterBase(bookID, index) + ".want")
+}
+
+func (l *Library) Wanted() map[string][]int {
+	paths, _ := filepath.Glob(filepath.Join(l.books(), "*", "chapters", "*.want"))
+	out := map[string][]int{}
+	for _, p := range paths {
+		var index int
+		if _, err := fmt.Sscanf(filepath.Base(p), "%05d.want", &index); err == nil {
+			book := filepath.Base(filepath.Dir(filepath.Dir(p)))
+			out[book] = append(out[book], index)
+		}
+	}
+	return out
+}

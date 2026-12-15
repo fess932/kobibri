@@ -198,9 +198,12 @@ func (im *Importer) RunTranslation(ctx context.Context) {
 		return
 	}
 	for {
+		if asked, _ := im.voiceRound(ctx, true); asked {
+			continue
+		}
 		progressed, stuck := im.translateRound(ctx)
 		if !progressed && ctx.Err() == nil {
-			voiced, voiceStuck := im.voiceRound(ctx)
+			voiced, voiceStuck := im.voiceRound(ctx, false)
 			progressed, stuck = voiced, stuck || voiceStuck
 		}
 		if progressed {

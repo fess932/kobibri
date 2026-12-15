@@ -190,6 +190,7 @@ func (s *Server) Mount() http.Handler {
 	mux.HandleFunc("GET /imports/{id}/publish/{pass}/chapters/{file}", s.handleSiteChapter)
 	mux.HandleFunc("POST /imports/{id}/chapters/{index}/retranslate", s.requireLogin(s.emits(s.handleRetranslate, events.Imports)))
 	mux.HandleFunc("GET /imports/{id}/audio/{index}", s.requireLogin(s.handleChapterAudio))
+	mux.HandleFunc("POST /imports/{id}/chapters/{index}/voice", s.requireLogin(s.emits(s.handleVoiceChapter, events.Imports)))
 	mux.HandleFunc("POST /imports/{id}/voice/make", s.requireLogin(s.emits(s.handleVoiceMake, events.Imports)))
 	mux.HandleFunc("POST /imports/{id}/voice/keep", s.requireLogin(s.emits(s.handleVoiceKeep, events.Imports)))
 	mux.HandleFunc("POST /imports/{id}/voice/use", s.requireLogin(s.emits(s.handleVoiceUse, events.Imports)))

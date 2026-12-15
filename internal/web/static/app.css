@@ -756,3 +756,12 @@ tr.is-missing td { color: var(--ink-faint); }
 }
 .row-edit-form label { display: grid; gap: 4px; font-size: 0.85em; }
 .row-edit-form button, .row-edit-form .hint { grid-column: 1 / -1; margin: 0; }
+.row-edit-form .wide { grid-column: 1 / -1; }
+.play {
+  --p: 0%;
+  min-width: 92px; justify-content: flex-start; font-variant-numeric: tabular-nums;
+  background-image: linear-gradient(var(--accent-soft), var(--accent-soft));
+  background-size: var(--p) 100%; background-repeat: no-repeat;
+}
+.play .play-icon { width: 1.1em; font-size: 0.8em; color: var(--accent); text-align: center; }
+.play.is-on { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }

@@ -26,6 +26,10 @@ func (s *Server) voiceDone(w http.ResponseWriter, r *http.Request, back, ok stri
 		redirect(w, r, back, "", "flash.voiceOff")
 	case errors.Is(err, audiobook.ErrTooLong):
 		redirect(w, r, back, "", "flash.voiceTooLong")
+	case errors.Is(err, webimport.ErrNoBookVoice):
+		redirect(w, r, back, "", "flash.voiceNone")
+	case errors.Is(err, webimport.ErrNotTranslated):
+		redirect(w, r, back, "", "flash.voiceNotTranslated")
 	case errors.Is(err, audiobook.ErrVoiceUsed):
 		redirect(w, r, back, "", "flash.voiceUsed")
 	case errors.Is(err, audiobook.ErrNoVoice), errors.Is(err, webimport.ErrNotImported):
@@ -98,6 +102,16 @@ func (s *Server) handleVoiceUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.voiceDone(w, r, back, "flash.voiceChosen", s.imports.UseVoice(r.PathValue("id"), id))
+}
+
+func (s *Server) handleVoiceChapter(w http.ResponseWriter, r *http.Request) {
+	index, err := strconv.Atoi(r.PathValue("index"))
+	if s.imports == nil || err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	back := "/imports/" + r.PathValue("id") + "/publish#ch-" + strconv.Itoa(index)
+	s.voiceDone(w, r, back, "flash.voiceChapterQueued", s.imports.VoiceChapter(r.Context(), r.PathValue("id"), index))
 }
 
 func (s *Server) handleVoicing(w http.ResponseWriter, r *http.Request) {
