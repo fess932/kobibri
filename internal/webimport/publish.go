@@ -13,6 +13,7 @@ import (
 
 	"github.com/fess932/novelkit/job"
 	"github.com/fess932/novelkit/markup"
+	"github.com/fess932/ntranslate/glossary"
 	"github.com/fess932/ntranslate/source"
 )
 
@@ -32,6 +33,7 @@ type Publication struct {
 	Description   string
 	Chapters      []PublishedChapter
 	Queued        int
+	Collisions    []string
 }
 
 type PublishedChapter struct {
@@ -92,6 +94,15 @@ func (im *Importer) Publication(ctx context.Context, bookID string) (*Publicatio
 		Authors:       st.Book.Authors,
 		Genres:        st.Book.Genres,
 		Description:   plainText(st.Book.Description),
+	}
+	if g, err := glossary.Load(filepath.Join(p.ts.BookDir(p.remoteID), "glossary.json")); err == nil {
+		for _, c := range g.Collisions() {
+			var sources []string
+			for _, e := range c {
+				sources = append(sources, e.Source)
+			}
+			pub.Collisions = append(pub.Collisions, strings.Join(sources, ", ")+" → "+c[0].Target)
+		}
 	}
 	for _, ch := range st.Chapters {
 		queued := p.ts.IsQueued(p.remoteID, p.editionID, ch.Info())

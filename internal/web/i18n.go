@@ -355,6 +355,8 @@ var catalog = map[string]map[Lang]string{
 	"publish.source":          {LangEN: "Source", LangRU: "Источник"},
 	"publish.siteFeed":        {LangEN: "Chapters for the ranobelib upload", LangRU: "Главы для заливки на ranobelib"},
 	"publish.siteFeedHint":    {LangEN: "Readable from ranobelib.me without signing in, for a day or so. Opening this page again gives a fresh link.", LangRU: "Читается со страниц ranobelib.me без входа, примерно сутки. Открой страницу заново, чтобы получить свежую ссылку."},
+	"publish.collisions":      {LangEN: "Different terms, one translation", LangRU: "Разные термины, один перевод"},
+	"publish.collisionsHint":  {LangEN: "The glossary gives these the same Russian form. If they are different things, give each its own and lock it: chapters using the old form are queued again by themselves.", LangRU: "В глоссарии у них одна русская форма. Если это разные вещи, дайте каждой свою и закрепите: главы со старой формой сами встанут в очередь на повторный перевод."},
 	"publish.cover":           {LangEN: "Cover", LangRU: "Обложка"},
 	"publish.download":        {LangEN: "Download chapters (ZIP)", LangRU: "Скачать главы (ZIP)"},
 	"publish.downloadHint":    {LangEN: "One .txt file per translated chapter: the heading, then the paragraphs with a blank line between them. Also info.txt with the details above, and the cover.", LangRU: "По файлу .txt на каждую переведённую главу: заголовок, затем абзацы через пустую строку. Ещё info.txt с данными выше и обложка."},

@@ -56,6 +56,13 @@
   </div>
 </section>
 
+{{if $p.Collisions}}
+<section class="card">
+  <div class="card-head"><div><h2>{{t $L "publish.collisions"}}</h2><p>{{t $L "publish.collisionsHint"}}</p></div></div>
+  <ul class="stack">{{range $p.Collisions}}<li>{{.}}</li>{{end}}</ul>
+</section>
+{{end}}
+
 <section class="card">
   <div class="card-head">
     <div>
