@@ -44,7 +44,7 @@
       <div class="card-head"><div><h2>{{t $L "book.about"}}</h2></div></div>
       <div class="card-body">
         {{if $b.DescriptionHTML}}
-        <div class="blurb" style="margin-top:0">{{$b.DescriptionHTML}}</div>
+        <div class="blurb" style="margin-top:0">{{blurb $b.DescriptionHTML}}</div>
         {{end}}
         <ul class="meta"{{if $b.DescriptionHTML}} style="margin-top:16px"{{end}}>
           <li><span class="k">{{t $L "book.publisher"}}</span><span>{{if $b.Publisher}}{{$b.Publisher}}{{else}}—{{end}}</span></li>

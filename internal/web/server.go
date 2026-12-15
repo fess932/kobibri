@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fess932/novelkit/markup"
+
 	"github.com/fess932/kobibri/internal/covers"
 	"github.com/fess932/kobibri/internal/ebookconv"
 	"github.com/fess932/kobibri/internal/events"
@@ -293,6 +295,7 @@ func urlEscape(s string) string { return url.QueryEscape(s) }
 func templateFuncs() template.FuncMap {
 	return template.FuncMap{
 		"t":     T,
+		"blurb": blurb,
 		"dict":  templateDict,
 		"asset": assetPath,
 		"msg":   Msg,
@@ -519,4 +522,16 @@ func firstN(s string, n int) string {
 func atoi64(s string) int64 {
 	n, _ := strconv.ParseInt(s, 10, 64)
 	return n
+}
+
+func blurb(description string) template.HTML {
+	var b strings.Builder
+	for p := range strings.SplitSeq(markup.HTML(description).PlainText(), "\n\n") {
+		if p = strings.TrimSpace(p); p != "" {
+			b.WriteString("<p>")
+			b.WriteString(strings.ReplaceAll(template.HTMLEscapeString(p), "\n", "<br>"))
+			b.WriteString("</p>")
+		}
+	}
+	return template.HTML(b.String())
 }
