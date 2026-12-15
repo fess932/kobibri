@@ -20,8 +20,9 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
 FROM alpine:3.21
 
 # ca-certificates is needed to reach the Kobo store when proxying is on;
-# tzdata so timestamps in the interface match the operator's clock.
-RUN apk add --no-cache ca-certificates tzdata \
+# tzdata so timestamps in the interface match the operator's clock;
+# ffmpeg turns voiced chapters into opus and uploaded voice samples into wav.
+RUN apk add --no-cache ca-certificates tzdata ffmpeg \
  && adduser -D -H -u 10001 kobibri \
  && mkdir -p /data && chown 10001:10001 /data
 

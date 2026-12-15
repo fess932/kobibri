@@ -35,6 +35,7 @@ type Config struct {
 
 	TranslateURL   string
 	TranslateModel string
+	TTSModel       string
 	Browser        string
 
 	KepubifyBin string // escape hatch: use this binary instead of the embedded library
@@ -65,6 +66,7 @@ func Load() (*Config, error) {
 		ImportCheckEvery: 24 * time.Hour,
 		TranslateURL:     os.Getenv("KOBIBRI_TRANSLATE_URL"),
 		TranslateModel:   envOr("KOBIBRI_TRANSLATE_MODEL", "gemma-4-12b-it"),
+		TTSModel:         os.Getenv("KOBIBRI_TTS_MODEL"),
 		Browser:          os.Getenv("KOBIBRI_BROWSER"),
 		KepubCacheBytes:  4 << 30,
 		CoverCacheBytes:  1 << 30,

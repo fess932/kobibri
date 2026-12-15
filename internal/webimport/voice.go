@@ -1,0 +1,317 @@
+package webimport
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/fess932/kobibri/internal/audiobook"
+	"github.com/fess932/kobibri/internal/events"
+)
+
+const (
+	voiceCandidates = 6
+	markupAhead     = 10
+	voiceRetry      = 5 * time.Minute
+)
+
+var ErrVoiceOff = errors.New("webimport: voicing is not set up")
+
+type voicing struct {
+	mu        sync.Mutex
+	making    map[string]bool
+	failed    map[string]string
+	failedAt  time.Time
+	chapterOn string
+}
+
+type VoiceState struct {
+	Enabled    bool
+	Voice      *audiobook.Voice
+	Library    []audiobook.Voice
+	Candidates []int
+	Making     bool
+	Failed     string
+	Voicing    bool
+	Voiced     map[int]bool
+	Chapter    string
+}
+
+func (im *Importer) Voices() *audiobook.Library { return im.library }
+
+func (im *Importer) VoiceState(ctx context.Context, bookID string) (VoiceState, error) {
+	if im.tts == nil {
+		return VoiceState{}, nil
+	}
+	st := VoiceState{Enabled: true, Voiced: map[int]bool{}}
+	lib, err := im.library.Voices()
+	if err != nil {
+		return st, err
+	}
+	st.Library = lib
+	if id := im.library.BookVoice(bookID); id != "" {
+		if v, err := im.library.Voice(id); err == nil {
+			st.Voice = &v
+		}
+	}
+	st.Candidates = im.library.Candidates(bookID)
+	im.voice.mu.Lock()
+	st.Making, st.Failed = im.voice.making[bookID], im.voice.failed[bookID]
+	if im.voice.chapterOn != "" {
+		st.Chapter = im.voice.chapterOn
+	}
+	im.voice.mu.Unlock()
+	err = im.store.Reader().QueryRowContext(ctx, `
+		select w.voiced from web_imports w join source_books sb on sb.id = w.source_book_id
+		where sb.book_id = ? limit 1`, bookID).Scan(&st.Voicing)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return st, err
+	}
+	entries, _ := os.ReadDir(filepath.Join(im.library.BookDir(bookID), "chapters"))
+	for _, e := range entries {
+		var n int
+		var ext string
+		if _, err := fmt.Sscanf(e.Name(), "%05d.%s", &n, &ext); err == nil && (ext == "opus" || ext == "wav") {
+			st.Voiced[n] = true
+		}
+	}
+	return st, nil
+}
+
+func (im *Importer) MakeVoices(ctx context.Context, bookID string) error {
+	if im.tts == nil {
+		return ErrVoiceOff
+	}
+	pub, err := im.Publication(ctx, bookID)
+	if err != nil {
+		return err
+	}
+	im.voice.mu.Lock()
+	if im.voice.making[bookID] {
+		im.voice.mu.Unlock()
+		return nil
+	}
+	im.voice.making[bookID] = true
+	delete(im.voice.failed, bookID)
+	im.voice.mu.Unlock()
+	im.events.Publish(events.Imports)
+
+	sample := audiobook.Sample(pub.Description + " " + pub.Title + ".")
+	first := 1
+	if seeds := im.library.Candidates(bookID); len(seeds) > 0 {
+		first = seeds[len(seeds)-1] + 1
+	}
+	go func() {
+		ctx := context.WithoutCancel(ctx)
+		err := im.makeVoices(ctx, bookID, sample, first)
+		im.voice.mu.Lock()
+		delete(im.voice.making, bookID)
+		if err != nil {
+			im.voice.failed[bookID] = err.Error()
+		}
+		im.voice.mu.Unlock()
+		im.events.Publish(events.Imports)
+	}()
+	return nil
+}
+
+func (im *Importer) makeVoices(ctx context.Context, bookID, sample string, first int) error {
+	im.translating.Lock()
+	defer im.translating.Unlock()
+	for seed := first; seed < first+voiceCandidates; seed++ {
+		wav, err := im.tts.Voice(ctx, sample, seed)
+		if err != nil {
+			slog.Warn("making a voice", "book", bookID, "seed", seed, "err", err)
+			return err
+		}
+		if d, _ := audiobook.Duration(wav); d > audiobook.MaxReference {
+			slog.Info("a voice came out too long for a reference", "book", bookID, "seed", seed, "took", d)
+			continue
+		}
+		if err := im.library.SaveCandidate(bookID, seed, wav, sample); err != nil {
+			return err
+		}
+		im.events.Publish(events.Imports)
+	}
+	return nil
+}
+
+func (im *Importer) KeepCandidate(ctx context.Context, bookID string, seed int) error {
+	pub, err := im.Publication(ctx, bookID)
+	if err != nil {
+		return err
+	}
+	id, err := im.library.KeepCandidate(bookID, seed, fmt.Sprintf("%s · %d", pub.Title, seed))
+	if err != nil {
+		return err
+	}
+	return im.UseVoice(bookID, id)
+}
+
+func (im *Importer) UseVoice(bookID, voiceID string) error {
+	if err := im.library.SetBookVoice(bookID, voiceID); err != nil {
+		return err
+	}
+	im.events.Publish(events.Imports)
+	im.poke()
+	return nil
+}
+
+func (im *Importer) SetVoicing(ctx context.Context, bookID string, on bool) error {
+	if im.tts == nil {
+		return ErrVoiceOff
+	}
+	res, err := im.store.Writer().ExecContext(ctx, `
+		update web_imports set voiced = ?
+		where source_book_id in (select id from source_books where book_id = ?)`, on, bookID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sql.ErrNoRows
+	}
+	im.events.Publish(events.Imports)
+	im.poke()
+	return nil
+}
+
+func (im *Importer) voiceRound(ctx context.Context) (progressed, stuck bool) {
+	if im.tts == nil {
+		return false, false
+	}
+	im.voice.mu.Lock()
+	if time.Since(im.voice.failedAt) < voiceRetry {
+		im.voice.mu.Unlock()
+		return false, true
+	}
+	im.voice.mu.Unlock()
+	rows, err := im.store.Reader().QueryContext(ctx, `
+		select sb.book_id from web_imports w join source_books sb on sb.id = w.source_book_id
+		where w.voiced = 1 order by w.priority`)
+	if err != nil {
+		slog.Error("listing books to voice", "err", err)
+		return false, true
+	}
+	var books []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			books = append(books, id)
+		}
+	}
+	_ = rows.Close()
+	for _, bookID := range books {
+		voiceID := im.library.BookVoice(bookID)
+		if voiceID == "" {
+			continue
+		}
+		did, err := im.voiceNext(ctx, bookID, voiceID)
+		if err != nil {
+			slog.Warn("voicing a chapter", "book", bookID, "err", err)
+			im.voice.mu.Lock()
+			im.voice.failedAt = time.Now()
+			im.voice.failed[bookID] = err.Error()
+			im.voice.mu.Unlock()
+			im.events.Publish(events.Imports)
+			return false, true
+		}
+		if did {
+			return true, false
+		}
+	}
+	return false, false
+}
+
+func (im *Importer) voiceNext(ctx context.Context, bookID, voiceID string) (bool, error) {
+	p, _, err := im.openPublishing(ctx, bookID)
+	if err != nil {
+		return false, err
+	}
+	var todo []int
+	for _, ch := range p.job.State().Chapters {
+		if _, ok := im.library.ChapterAudio(bookID, ch.Index); ch.Done && !ok {
+			todo = append(todo, ch.Index)
+		}
+	}
+	if len(todo) == 0 {
+		return false, nil
+	}
+	im.translating.Lock()
+	defer im.translating.Unlock()
+	for _, index := range todo[:min(markupAhead, len(todo))] {
+		if _, err := os.Stat(im.library.ChapterBase(bookID, index) + ".json"); err == nil {
+			continue
+		}
+		if err := im.markChapter(ctx, p, bookID, index); err != nil {
+			return false, err
+		}
+	}
+	index := todo[0]
+	raw, err := os.ReadFile(im.library.ChapterBase(bookID, index) + ".json")
+	if err != nil {
+		return false, err
+	}
+	var segs []audiobook.Segment
+	if err := json.Unmarshal(raw, &segs); err != nil {
+		return false, err
+	}
+	ref, refText, err := im.library.Reference(voiceID)
+	if err != nil {
+		return false, err
+	}
+	im.voice.mu.Lock()
+	im.voice.chapterOn = fmt.Sprintf("%s#%d", bookID, index)
+	im.voice.mu.Unlock()
+	im.events.Publish(events.Imports)
+	defer func() {
+		im.voice.mu.Lock()
+		im.voice.chapterOn = ""
+		delete(im.voice.failed, bookID)
+		im.voice.mu.Unlock()
+		im.events.Publish(events.Imports)
+	}()
+	began := time.Now()
+	wav, err := im.tts.Chapter(ctx, segs, ref, refText)
+	if err != nil {
+		return false, err
+	}
+	out, err := audiobook.Encode(ctx, wav, im.library.ChapterBase(bookID, index))
+	if err != nil {
+		return false, err
+	}
+	d, _ := audiobook.Duration(wav)
+	slog.Info("voiced a chapter", "book", bookID, "chapter", index, "audio", d.Round(time.Second), "took", time.Since(began).Round(time.Second), "file", filepath.Base(out))
+	return true, nil
+}
+
+func (im *Importer) markChapter(ctx context.Context, p *publishing, bookID string, index int) error {
+	texts, err := p.texts(ctx, index, index)
+	if err != nil {
+		return err
+	}
+	if len(texts) == 0 {
+		return fmt.Errorf("chapter %d has no text", index)
+	}
+	segs := audiobook.Mark(texts[0].Title, texts[0].Paragraphs)
+	if spelled, err := audiobook.SpellNumbers(ctx, im.model, segs); err == nil {
+		segs = spelled
+	} else {
+		slog.Warn("spelling numbers out", "book", bookID, "chapter", index, "err", err)
+	}
+	raw, err := json.Marshal(segs)
+	if err != nil {
+		return err
+	}
+	base := im.library.ChapterBase(bookID, index)
+	if err := os.MkdirAll(filepath.Dir(base), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(base+".json", raw, 0o644)
+}

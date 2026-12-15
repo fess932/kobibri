@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"html"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,6 +29,7 @@ import (
 	"github.com/fess932/ntranslate/source"
 	"github.com/fess932/ntranslate/translate"
 
+	"github.com/fess932/kobibri/internal/audiobook"
 	"github.com/fess932/kobibri/internal/events"
 	"github.com/fess932/kobibri/internal/ingest"
 	"github.com/fess932/kobibri/internal/store"
@@ -97,6 +99,10 @@ type Importer struct {
 	// booksDir is where the assembled EPUBs live. It doubles as the library
 	// path of the web source, so the ordinary file resolution applies.
 	booksDir string
+
+	tts     *audiobook.TTS
+	library *audiobook.Library
+	voice   voicing
 }
 
 type Options struct {
@@ -108,6 +114,7 @@ type Options struct {
 	Browser        string
 	TranslateURL   string
 	TranslateModel string
+	TTSModel       string
 }
 
 func New(opts Options) (*Importer, error) {
@@ -140,7 +147,12 @@ func New(opts Options) (*Importer, error) {
 		tr.Log = im.logTranslator
 		im.translated = source.Wrap(im.foreign, filepath.Join(opts.Root, "translations"), tr)
 		im.translated.Model = opts.TranslateModel
+		if opts.TTSModel != "" {
+			im.tts = &audiobook.TTS{URL: llm.SplitURLs(opts.TranslateURL)[0], Model: opts.TTSModel, Client: &http.Client{Timeout: 30 * time.Minute}}
+		}
 	}
+	im.library = &audiobook.Library{Root: filepath.Join(opts.Root, "audio")}
+	im.voice.making, im.voice.failed = map[string]bool{}, map[string]string{}
 	im.rebuildRegistry()
 	// A token stored earlier has to be in place before the first lookup: without
 	// it, a title that needs one answers 404 and looks like a bad link.

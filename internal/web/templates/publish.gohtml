@@ -63,6 +63,101 @@
 </section>
 {{end}}
 
+{{$v := $d.Voice}}
+{{if $v.Enabled}}
+<section class="card" id="voice">
+  <div class="card-head"><div><h2>{{t $L "voice.title"}}</h2><p>{{t $L "voice.hint"}}</p></div></div>
+  <div class="card-body stack">
+    <div class="field">
+      <label>{{t $L "voice.current"}}</label>
+      {{with $v.Voice}}
+      <div class="inline-form"><strong>{{.Name}}</strong> <audio controls preload="none" src="/voices/{{.ID}}"></audio></div>
+      {{else}}<p class="hint">{{t $L "voice.none"}}</p>{{end}}
+    </div>
+    {{if $v.Voice}}
+    <form class="inline-form" method="post" action="/imports/{{$p.BookID}}/voice/on">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      {{if $v.Voicing}}<input type="hidden" name="on" value="0"><button class="btn btn-sm" type="submit">{{t $L "voice.stop"}}</button>
+      {{else}}<input type="hidden" name="on" value="1"><button class="btn btn-sm btn-primary" type="submit">{{t $L "voice.start"}}</button>{{end}}
+      <span class="hint">{{t $L "voice.voicingHint"}}</span>
+    </form>
+    {{end}}
+    {{with $v.Chapter}}<p><span class="pill pill-accent">{{t $L (msg "voice.chapterOn" .)}}</span></p>{{end}}
+    {{with $v.Failed}}<p><span class="pill">{{t $L (msg "voice.failed" .)}}</span></p>{{end}}
+
+    <h3>{{t $L "voice.library"}}</h3>
+    {{if $v.Library}}
+    <div class="table-wrap"><table><tbody>
+      {{range $v.Library}}
+      <tr>
+        <td>
+          <form class="inline-form" method="post" action="/imports/{{$p.BookID}}/voices/{{.ID}}/rename">
+            <input type="hidden" name="csrf" value="{{$csrf}}">
+            <input type="text" name="name" value="{{.Name}}" aria-label="{{t $L "voice.name"}}">
+            <button class="btn btn-sm btn-quiet" type="submit">{{t $L "voice.rename"}}</button>
+          </form>
+          {{if .Books}}<div class="hint">{{t $L (msg "voice.books" (printf "%d" (len .Books)))}}</div>{{end}}
+        </td>
+        <td><audio controls preload="none" src="/voices/{{.ID}}"></audio></td>
+        <td>
+          {{if and $v.Voice (eq $v.Voice.ID .ID)}}<span class="pill pill-accent">{{t $L "voice.inUse"}}</span>
+          {{else}}
+          <form class="inline-form" method="post" action="/imports/{{$p.BookID}}/voice/use">
+            <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="voice" value="{{.ID}}">
+            <button class="btn btn-sm" type="submit">{{t $L "voice.use"}}</button>
+          </form>
+          {{if not .Books}}
+          <form class="inline-form" method="post" action="/imports/{{$p.BookID}}/voices/{{.ID}}/delete">
+            <input type="hidden" name="csrf" value="{{$csrf}}">
+            <button class="btn btn-sm btn-quiet" type="submit">{{t $L "voice.delete"}}</button>
+          </form>
+          {{end}}
+          {{end}}
+        </td>
+      </tr>
+      {{end}}
+    </tbody></table></div>
+    {{else}}<p class="hint">{{t $L "voice.libraryEmpty"}}</p>{{end}}
+
+    <h3>{{t $L "voice.candidates"}}</h3>
+    <p class="hint">{{t $L "voice.candidatesHint"}}</p>
+    {{if $v.Candidates}}
+    <div class="table-wrap"><table><tbody>
+      {{range $v.Candidates}}
+      <tr>
+        <td class="num">{{.}}</td>
+        <td><audio controls preload="none" src="/imports/{{$p.BookID}}/voice/candidates/{{.}}"></audio></td>
+        <td>
+          <form class="inline-form" method="post" action="/imports/{{$p.BookID}}/voice/keep">
+            <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="seed" value="{{.}}">
+            <button class="btn btn-sm" type="submit">{{t $L "voice.keep"}}</button>
+          </form>
+        </td>
+      </tr>
+      {{end}}
+    </tbody></table></div>
+    {{end}}
+    {{if $v.Making}}<p><span class="pill pill-accent">{{t $L "voice.making"}}</span></p>
+    {{else}}
+    <form class="inline-form" method="post" action="/imports/{{$p.BookID}}/voice/make">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <button class="btn btn-sm" type="submit">{{if $v.Candidates}}{{t $L "voice.more"}}{{else}}{{t $L "voice.make"}}{{end}}</button>
+    </form>
+    {{end}}
+
+    <h3>{{t $L "voice.upload"}}</h3>
+    <p class="hint">{{t $L "voice.uploadHint"}}</p>
+    <form class="stack" method="post" enctype="multipart/form-data" action="/imports/{{$p.BookID}}/voice/upload?csrf={{$csrf}}">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <div class="field"><label for="voice-name">{{t $L "voice.name"}}</label><input id="voice-name" type="text" name="name"></div>
+      <div class="field"><label for="voice-file">{{t $L "voice.file"}}</label><input id="voice-file" type="file" name="audio" accept="audio/*" required></div>
+      <div class="field"><label for="voice-text">{{t $L "voice.text"}}</label><textarea id="voice-text" name="text" rows="3" required></textarea></div>
+      <div><button class="btn btn-sm" type="submit">{{t $L "voice.add"}}</button></div>
+    </form>
+  </div>
+</section>
+{{end}}
+
 <section class="card">
   <div class="card-head">
     <div>
@@ -78,6 +173,7 @@
         <tr id="ch-{{.Index}}">
           <td class="num">{{.Index}}</td>
           <td>{{.Title}}{{with .Made}}{{if .Model}}<div class="hint">{{.Model}} · {{or .Translator (t $L "publish.oldTranslator")}}</div>{{end}}{{end}}</td>
+          <td>{{if and $v.Enabled (index $v.Voiced .Index)}}<audio controls preload="none" aria-label="{{t $L "publish.listen"}}" src="/imports/{{$p.BookID}}/audio/{{.Index}}"></audio>{{end}}</td>
           <td>
             {{if .Queued}}<span class="pill pill-accent">{{t $L "publish.queued"}}</span>
             {{else if .Done}}

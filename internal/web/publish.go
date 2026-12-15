@@ -22,6 +22,7 @@ type publishData struct {
 	Genres   []genreName
 	Info     string
 	Chapters string
+	Voice    webimport.VoiceState
 }
 
 type genreName struct {
@@ -132,10 +133,15 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	genres := genreNames(pub.Genres)
 	var pg pager
 	pub.Chapters, pg = paginate(r, pub.Chapters)
+	voice, err := s.imports.VoiceState(r.Context(), pub.BookID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	s.render(w, r, "publish.gohtml", page{
 		Title: T(lang, "publish.title") + " · " + pub.Title, Nav: "imports",
 		Data: publishData{
-			Pager: pg, Pub: pub, Genres: genres, Info: publicationInfo(lang, pub, genres),
+			Pager: pg, Pub: pub, Genres: genres, Info: publicationInfo(lang, pub, genres), Voice: voice,
 			Chapters: s.publicBase(r) + "/imports/" + pub.BookID + "/publish/" +
 				newReadPass(pub.BookID, userFrom(r.Context()).ID, time.Now()) + "/chapters.json",
 		},
