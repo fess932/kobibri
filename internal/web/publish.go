@@ -263,10 +263,10 @@ func (s *Server) handleSiteChapters(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]siteChapter, 0, len(pub.Chapters))
 	for _, ch := range pub.Chapters {
-		number, _ := siteHeading(ch.Number, "", ch.Index)
+		number, name := siteHeading(ch.Number, ch.Name, ch.Index)
 		out = append(out, siteChapter{
 			Index: ch.Index, Volume: volumeOrFirst(ch.Volume), Number: number,
-			Name: ch.Title, Done: ch.Done, Queued: ch.Queued,
+			Name: name, Done: ch.Done, Queued: ch.Queued,
 		})
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
