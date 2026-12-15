@@ -43,3 +43,18 @@ func TestAPausedBookIsLeftAloneUntilResumed(t *testing.T) {
 		t.Fatalf("after resuming %d chapters were fetched, want the 2 new ones", src.fetched-fetched)
 	}
 }
+
+func TestAPausedBookLeavesTheTranslationQueue(t *testing.T) {
+	ctx := context.Background()
+	im := newTranslatingImporter(t, &fakeSource{chapters: 3}, fakeModelServer(t).URL)
+	first, err := im.Import(ctx, fakeURL, ImportOptions{EditionID: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := im.Pause(ctx, first.BookID); err != nil {
+		t.Fatal(err)
+	}
+	if queue, _ := im.TranslationQueue(ctx); len(queue) != 0 {
+		t.Fatalf("a paused book is still in the queue: %+v", queue)
+	}
+}

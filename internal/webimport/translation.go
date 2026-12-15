@@ -483,7 +483,7 @@ func (im *Importer) TranslationQueue(ctx context.Context) ([]Imported, error) {
 	byPriority(imports)
 	var queue []Imported
 	for _, it := range imports {
-		if im.translated[it.Provider] != nil && it.Translation != nil && (it.Translation.Next != 0 || it.Translation.Queued > 0) {
+		if im.translated[it.Provider] != nil && !it.Paused && it.Translation != nil && (it.Translation.Next != 0 || it.Translation.Queued > 0) {
 			queue = append(queue, it)
 		}
 	}

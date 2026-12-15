@@ -80,7 +80,6 @@
             {{if $q.BookID}}<a href="/books/{{$q.BookID}}">{{$q.Book.Title}}</a>{{else}}{{$q.Book.Title}}{{end}}
             <span class="pill">{{t $L "queue.translation"}}</span>
             {{if $q.Now}}<span class="pill pill-accent">{{t $L "queue.now"}}</span>{{end}}
-            {{if $q.Book.Paused}}<span class="pill pill-warn">{{t $L "imports.paused"}}</span>{{end}}
           </td>
           <td class="hint">
             {{if $q.Left}}{{t $L (msg "queue.left" (printf "%d" $q.Left))}}{{end}}
