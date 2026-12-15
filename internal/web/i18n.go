@@ -614,6 +614,7 @@ var catalog = map[string]map[Lang]string{
 	"flash.seriesSaved":           {LangEN: "Series updated.", LangRU: "Серия обновлена."},
 	"flash.seriesIndexNotANumber": {LangEN: "The number in the series has to be a number.", LangRU: "Номер в серии должен быть числом."},
 
+	"library.merged":          {LangEN: "books, copies from different sources counted once", LangRU: "книг, копии из разных источников объединены"},
 	"library.title":           {LangEN: "Library", LangRU: "Библиотека"},
 	"library.search":          {LangEN: "Search", LangRU: "Поиск"},
 	"library.searchHint":      {LangEN: "Title, author or series", LangRU: "Название, автор или серия"},
