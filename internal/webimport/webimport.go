@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -622,7 +623,7 @@ func (im *Importer) record(ctx context.Context, sourceID int64, provider, remote
 		SortTitle:       state.Book.Title,
 		AuthorsJSON:     string(authors),
 		AuthorSort:      firstAuthor(state.Book.Authors),
-		DescriptionHTML: state.Book.Description,
+		DescriptionHTML: descriptionHTML(state.Book.Description),
 		Publisher:       state.Book.Publisher,
 		Language:        state.Book.Language,
 		IdentifiersJSON: `{}`,
@@ -792,6 +793,18 @@ func firstAuthor(authors []string) string {
 		return ""
 	}
 	return authors[0]
+}
+
+func descriptionHTML(plain string) string {
+	var b strings.Builder
+	for p := range strings.SplitSeq(plain, "\n\n") {
+		if p = strings.TrimSpace(p); p != "" {
+			b.WriteString("<p>")
+			b.WriteString(strings.ReplaceAll(html.EscapeString(p), "\n", "<br/>"))
+			b.WriteString("</p>")
+		}
+	}
+	return b.String()
 }
 
 // identityURL is what an imported book is identified by. The translation is

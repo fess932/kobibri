@@ -553,3 +553,14 @@ func TestAnImportedBookKeepsItsCover(t *testing.T) {
 		t.Fatalf("the cover file is empty: %v", err)
 	}
 }
+
+func TestDescriptionHTMLFromPlainText(t *testing.T) {
+	got := descriptionHTML("Первый <абзац> & всё.\nСтрока.\n\n\n\nВторой.")
+	want := "<p>Первый &lt;абзац&gt; &amp; всё.<br/>Строка.</p><p>Второй.</p>"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if descriptionHTML("") != "" {
+		t.Fatal("an empty description must stay empty")
+	}
+}
