@@ -51,6 +51,50 @@
   </div>
 </section>
 
+{{$rb := $d.Ranobe}}
+<section class="card" id="ranobelib">
+  {{if $rb.Upload.Running}}<meta http-equiv="refresh" content="5">{{end}}
+  <div class="card-head"><div><h2>ranobelib</h2><p>{{t $L "ranobe.lede"}}</p></div></div>
+  <div class="card-body stack">
+    {{if $rb.Started}}
+    <div>
+      {{if $rb.Upload.Running}}<span class="pill pill-accent">{{t $L "ranobe.running"}}</span>{{else if $rb.Upload.Err}}<span class="pill pill-bad">{{t $L "ranobe.stopped"}}</span>{{else}}<span class="pill pill-ok">{{t $L "ranobe.finished"}}</span>{{end}}
+      <span class="mono">{{$rb.Upload.Done}} / {{$rb.Upload.Total}}</span>
+      {{if $rb.Upload.Skipped}}<span class="muted"> · {{t $L "ranobe.skipped"}} {{$rb.Upload.Skipped}}</span>{{end}}
+      {{if $rb.Upload.Current}}<div class="hint">{{$rb.Upload.Current}}</div>{{end}}
+      {{if $rb.Upload.TokenRefused}}<p class="hint"><strong>{{t $L "ranobe.tokenRefused"}}</strong></p>
+      {{else if $rb.Upload.Err}}<p class="hint mono">{{$rb.Upload.Err}}</p>{{end}}
+    </div>
+    {{end}}
+    <form method="post" action="/imports/{{$p.BookID}}/publish/ranobelib/token" class="form-row">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <div class="field">
+        <label for="rb-token">{{t $L "ranobe.token"}}{{if $rb.HasToken}} · <span class="pill pill-ok">{{t $L "ranobe.tokenSet"}}</span>{{end}}</label>
+        <input id="rb-token" name="token" type="password" autocomplete="off" placeholder="{{if $rb.HasToken}}{{t $L "ranobe.tokenReplace"}}{{end}}">
+      </div>
+      <button class="btn" type="submit">{{t $L "ranobe.save"}}</button>
+    </form>
+    <p class="hint">{{t $L "ranobe.tokenHint"}} <code>copy(JSON.parse(localStorage.auth).token.access_token)</code></p>
+    <form method="post" action="/imports/{{$p.BookID}}/publish/ranobelib/link" class="form-row">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <div class="field">
+        <label for="rb-link">{{t $L "ranobe.link"}}</label>
+        <input id="rb-link" name="link" type="url" value="{{if $rb.Slug}}https://ranobelib.me/ru/book/{{$rb.Slug}}{{end}}" placeholder="https://ranobelib.me/ru/book/…">
+      </div>
+      <button class="btn" type="submit">{{t $L "ranobe.save"}}</button>
+    </form>
+    {{if and $rb.HasToken $rb.Slug}}
+    <form method="post" action="/imports/{{$p.BookID}}/publish/ranobelib/upload" class="form-row">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <div class="field narrow"><label for="rb-from">{{t $L "ranobe.from"}}</label><input id="rb-from" name="from" type="number" min="0" value="1"></div>
+      <div class="field narrow"><label for="rb-to">{{t $L "ranobe.to"}}</label><input id="rb-to" name="to" type="number" min="0" value="0"></div>
+      <button class="btn btn-primary" type="submit" {{if $rb.Upload.Running}}disabled{{end}}>{{t $L "ranobe.upload"}}</button>
+    </form>
+    <p class="hint">{{t $L "ranobe.uploadHint"}}</p>
+    {{end}}
+  </div>
+</section>
+
 <section class="card">
   <div class="card-head">
     <div>

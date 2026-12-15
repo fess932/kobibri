@@ -99,13 +99,16 @@ func TestThePublishPageRenders(t *testing.T) {
 		Queued:   1,
 	}
 	genres := genreNames(pub.Genres)
-	data := publishData{Pub: pub, Genres: genres, Info: publicationInfo(LangRU, pub, genres)}
+	data := publishData{Pub: pub, Genres: genres, Info: publicationInfo(LangRU, pub, genres),
+		Ranobe: ranobeData{HasToken: true, Slug: "282563--florida", Started: true,
+			Upload: ranobeUpload{Total: 5, Done: 2, Err: "x", TokenRefused: true}}}
 	var b strings.Builder
 	if err := tmpl.ExecuteTemplate(&b, "publish.gohtml", page{Lang: LangRU, CSRF: "tok", User: &store.User{}, Data: data}); err != nil {
 		t.Fatal(err)
 	}
 	html := b.String()
-	for _, want := range []string{"Боевик · Action", "/imports/b1/chapters/1/retranslate", "/imports/b1/publish/chapters.zip", "Florida Man", "A, B"} {
+	for _, want := range []string{"Боевик · Action", "/imports/b1/chapters/1/retranslate", "/imports/b1/publish/chapters.zip", "Florida Man", "A, B",
+		"/imports/b1/publish/ranobelib/upload", "https://ranobelib.me/ru/book/282563--florida", "не принял токен"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("publish page lacks %q", want)
 		}

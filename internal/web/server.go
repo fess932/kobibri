@@ -50,6 +50,7 @@ type Server struct {
 	// background outlives a request: a download must not be abandoned because
 	// the browser navigated away.
 	background context.Context
+	ranobe     ranobeUploads
 
 	baseURL    string
 	listenAddr string
@@ -183,6 +184,9 @@ func (s *Server) Mount() http.Handler {
 	mux.HandleFunc("GET /imports/{id}/publish", s.requireLogin(s.handlePublish))
 	mux.HandleFunc("GET /imports/{id}/publish/chapters.zip", s.requireLogin(s.handlePublishZip))
 	mux.HandleFunc("POST /imports/{id}/chapters/{index}/retranslate", s.requireLogin(s.emits(s.handleRetranslate, events.Imports)))
+	mux.HandleFunc("POST /imports/{id}/publish/ranobelib/token", s.requireAdmin(s.emits(s.handleRanobeToken, events.Imports)))
+	mux.HandleFunc("POST /imports/{id}/publish/ranobelib/link", s.requireAdmin(s.emits(s.handleRanobeLink, events.Imports)))
+	mux.HandleFunc("POST /imports/{id}/publish/ranobelib/upload", s.requireAdmin(s.emits(s.handleRanobeUpload, events.Imports)))
 
 	mux.HandleFunc("GET /devices", s.requireLogin(s.handleDevices))
 	mux.HandleFunc("POST /devices/tokens", s.requireLogin(s.emits(s.handleIssueToken, events.Devices)))

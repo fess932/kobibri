@@ -149,23 +149,61 @@ func (im *Importer) WriteChapters(ctx context.Context, bookID, info string, w io
 			}
 		}
 	}
-	for _, ch := range st.Chapters {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if !ch.Done {
-			continue
-		}
-		chapter, err := p.job.LoadChapter(p.ts, ch.Index)
-		if err != nil {
-			return fmt.Errorf("chapter %d: %w", ch.Index, err)
-		}
-		text := ch.Title() + "\n\n" + strings.TrimSpace(chapter.Content.PlainText()) + "\n"
-		if err := addFile(z, chapterFileName(ch.Index, ch.Title()), []byte(text)); err != nil {
+	chapters, err := p.texts(ctx, 0, 0)
+	if err != nil {
+		return err
+	}
+	for _, ch := range chapters {
+		text := ch.Title + "\n\n" + strings.Join(ch.Paragraphs, "\n\n") + "\n"
+		if err := addFile(z, chapterFileName(ch.Index, ch.Title), []byte(text)); err != nil {
 			return err
 		}
 	}
 	return z.Close()
+}
+
+type ChapterText struct {
+	Index      int
+	Volume     string
+	Number     string
+	Name       string
+	Title      string
+	Paragraphs []string
+}
+
+func (im *Importer) ChapterTexts(ctx context.Context, bookID string, from, to int) ([]ChapterText, error) {
+	p, _, err := im.openPublishing(ctx, bookID)
+	if err != nil {
+		return nil, err
+	}
+	return p.texts(ctx, from, to)
+}
+
+func (p *publishing) texts(ctx context.Context, from, to int) ([]ChapterText, error) {
+	var out []ChapterText
+	for _, ch := range p.job.State().Chapters {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if !ch.Done || ch.Index < from || (to > 0 && ch.Index > to) {
+			continue
+		}
+		chapter, err := p.job.LoadChapter(p.ts, ch.Index)
+		if err != nil {
+			return nil, fmt.Errorf("chapter %d: %w", ch.Index, err)
+		}
+		var paragraphs []string
+		for para := range strings.SplitSeq(chapter.Content.PlainText(), "\n\n") {
+			if para = strings.TrimSpace(para); para != "" {
+				paragraphs = append(paragraphs, para)
+			}
+		}
+		out = append(out, ChapterText{
+			Index: ch.Index, Volume: ch.Volume, Number: ch.Number, Name: ch.Name,
+			Title: ch.Title(), Paragraphs: paragraphs,
+		})
+	}
+	return out, nil
 }
 
 func addFile(z *zip.Writer, name string, data []byte) error {
