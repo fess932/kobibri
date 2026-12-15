@@ -202,12 +202,19 @@ func (im *Importer) Start(ctx context.Context, rawURL string, opts ImportOptions
 		return false
 	}
 
+	if existing, err := im.existingImport(ctx, rawURL, opts.EditionID); err == nil && existing == nil {
+		im.markStarted(ctx, rawURL, opts, true)
+	}
+
 	go func() {
 		opts.onProgress = func(e job.Event) { im.runner.progress(rawURL, opts.EditionID, e) }
 		opts.statusKey = key(rawURL, opts.EditionID)
 
 		res, err := im.Import(ctx, rawURL, opts)
 		im.runner.finish(rawURL, opts.EditionID, res, err)
+		if ctx.Err() == nil {
+			im.markStarted(ctx, rawURL, opts, false)
+		}
 		if errors.Is(err, ErrTranslatorDown) {
 			im.addPending(ctx, rawURL, opts)
 			slog.Warn("import waits for the translator", "url", rawURL, "err", err)
@@ -221,6 +228,30 @@ func (im *Importer) Start(ctx context.Context, rawURL string, opts ImportOptions
 		slog.Info("imported a book", "url", rawURL, "title", res.Title, "chapters", res.Chapters)
 	}()
 	return true
+}
+
+const startedKey = "webimport:started"
+
+func (im *Importer) markStarted(ctx context.Context, rawURL string, opts ImportOptions, on bool) {
+	im.startedMu.Lock()
+	defer im.startedMu.Unlock()
+	var list []pendingImport
+	for _, p := range im.importList(ctx, startedKey) {
+		if p.URL != rawURL || p.EditionID != opts.EditionID {
+			list = append(list, p)
+		}
+	}
+	if on {
+		list = append(list, pendingImport{rawURL, opts.EditionID, opts.FromChapter, opts.ToChapter})
+	}
+	im.setImportList(ctx, startedKey, list)
+}
+
+func (im *Importer) ResumeStarted(ctx context.Context) {
+	for _, p := range im.importList(ctx, startedKey) {
+		slog.Info("resuming an import cut short by a restart", "url", p.URL)
+		im.Start(ctx, p.URL, ImportOptions{EditionID: p.EditionID, FromChapter: p.From, ToChapter: p.To})
+	}
 }
 
 // StartRefresh checks one imported book for new chapters, in the background.

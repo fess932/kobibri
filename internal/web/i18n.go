@@ -313,7 +313,7 @@ var catalog = map[string]map[Lang]string{
 	"imports.progress":           {LangEN: "Progress", LangRU: "Прогресс"},
 	"imports.downloading":        {LangEN: "Downloading", LangRU: "Скачивается"},
 	"imports.waiting":            {LangEN: "Waiting", LangRU: "Ждёт"},
-	"imports.waitingGPU":         {LangEN: "waiting for the video card: it is busy with another book", LangRU: "ждёт видеокарту: она занята другой книгой"},
+	"imports.waitingGPU":         {LangEN: "goes first once the video card finishes the chapter it is on", LangRU: "пойдёт первой, как только видеокарта закончит текущую главу"},
 	"queue.title":                {LangEN: "Video card queue", LangRU: "Очередь видеокарты"},
 	"queue.lede":                 {LangEN: "The video card does one thing at a time: the first entry that has work, a chapter at a time. Move entries to change the order.", LangRU: "Видеокарта делает одно дело за раз: первую строку, где есть работа, по одной главе. Двигайте строки, чтобы поменять порядок."},
 	"queue.translation":          {LangEN: "translation", LangRU: "перевод"},

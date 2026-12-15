@@ -95,6 +95,7 @@ type Importer struct {
 	stepBook   string
 	// translating lets one chapter at a time reach the model.
 	translating sync.Mutex
+	startedMu   sync.Mutex
 	events      *events.Bus
 	wake        chan struct{}
 	challenged  chan struct{}

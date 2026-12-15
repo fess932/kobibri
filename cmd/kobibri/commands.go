@@ -619,6 +619,7 @@ func cmdServe(ctx context.Context, cfg *config.Config, args []string) error {
 	go sweepTextIndex(ctx, indexer)
 	go importer.RunPeriodicRefresh(ctx, cfg.ImportCheckEvery)
 	go importer.RunTranslation(ctx)
+	importer.ResumeStarted(ctx)
 
 	webServer, err := web.New(ctx, web.Options{
 		Store: st, Scanner: scanner, Scheduler: scheduler,

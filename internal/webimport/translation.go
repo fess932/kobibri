@@ -230,7 +230,16 @@ type pendingImport struct {
 }
 
 func (im *Importer) pending(ctx context.Context) []pendingImport {
-	raw, err := store.GetKV(ctx, im.store.Reader(), pendingKey)
+	return im.importList(ctx, pendingKey)
+}
+
+func (im *Importer) setPending(ctx context.Context, list []pendingImport) {
+	defer im.events.Publish(events.Imports)
+	im.setImportList(ctx, pendingKey, list)
+}
+
+func (im *Importer) importList(ctx context.Context, key string) []pendingImport {
+	raw, err := store.GetKV(ctx, im.store.Reader(), key)
 	var out []pendingImport
 	if err == nil && raw != "" {
 		_ = json.Unmarshal([]byte(raw), &out)
@@ -238,11 +247,10 @@ func (im *Importer) pending(ctx context.Context) []pendingImport {
 	return out
 }
 
-func (im *Importer) setPending(ctx context.Context, list []pendingImport) {
-	defer im.events.Publish(events.Imports)
+func (im *Importer) setImportList(ctx context.Context, key string, list []pendingImport) {
 	raw, _ := json.Marshal(list)
-	if err := store.SetKV(ctx, im.store.Writer(), pendingKey, string(raw)); err != nil {
-		slog.Warn("remembering an import waiting for the translator", "err", err)
+	if err := store.SetKV(ctx, im.store.Writer(), key, string(raw)); err != nil {
+		slog.Warn("remembering an import", "key", key, "err", err)
 	}
 }
 
