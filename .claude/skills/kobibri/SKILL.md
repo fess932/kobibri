@@ -54,11 +54,15 @@ Not a journal. Short sentences, the non-obvious why, no preamble.
 - **Server:** `192.168.0.200` (Fedora, podman-compose), `/srv/composes/kobibri/compose.yml`,
   data in `./data`. Image `ghcr.io/fess932/kobibri:latest`, built by CI on every push to
   `main` after the tests pass. To roll out:
-  `cd /srv/composes/kobibri && podman-compose pull && podman-compose up -d`.
-- **Translation model:** `192.168.0.100` (NixOS, RTX 4080). It runs llama.cpp on CUDA as
-  `services.llama-cpp`, declared in `~/nixos-config/modules/nixos/llm.nix` on that host. It
-  serves `gemma-4-12b-it` on `:1234/v1` and unloads the model from VRAM after 10 minutes idle.
-  Apply changes with `make switch` there; it needs sudo, so the owner runs it.
+  `cd /srv/composes/kobibri && sudo podman-compose pull kobibri && sudo podman-compose up -d --force-recreate --no-deps kobibri`.
+  The stack runs under root podman: without sudo, podman-compose builds a second rootless
+  copy that fails on the port. Without `--force-recreate` a new image is not picked up.
+- **Translation model:** `192.168.0.100` (NixOS, RTX 4080). It runs llama.cpp on CUDA in
+  router mode as `services.llama-cpp`, declared in `~/nixos-config/modules/nixos/llm.nix` on
+  that host. Models are INI preset sections, and a section name is the model id. A model
+  loads on the first request that names it (about 2 s), one at a time, and unloads after 10
+  minutes idle. `/v1/models` lists it even when unloaded. `gemma-4-12b-it` serves kobibri
+  on `:1234/v1`. Apply changes with `make switch` there; it needs sudo, so the owner runs it.
   `KOBIBRI_TRANSLATE_URL` lists several addresses, and whichever answers translates. The model
   name has to match `/v1/models` exactly.
 - Per-book glossaries: `data/imports/translations/<site>/<book>/glossary.json`.
