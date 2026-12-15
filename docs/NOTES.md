@@ -383,7 +383,9 @@ person the server belongs to, and UTC would put an evening's reading on the wron
   whichever answers); none answering means wait, not
   fail — retried every minute, a warning on the dashboard and `/imports`, and a new import
   made meanwhile waits in kv `webimport:pending_translations`. Thinking is off: about 4x
-  faster on gemma-4-12b for a small loss. The browser for freewebnovel is a separate
+  faster on gemma-4-12b for a small loss. Every glossary entry a chapter uses gets one second
+  look from the model (fix or drop, then `checked`), in one short request per chapter: unchecked
+  entries made bad translations book-wide (2026-12-15, ntranslate v0.6.0). The browser for freewebnovel is a separate
   Chromium container, `deploy/chrome` (`KOBIBRI_BROWSER=http://chrome:9222`): Chromium in
   the image took it from 29 MB to 752 MB. A path there still means a local executable. Not headless-shell: from the
   server freewebnovel never got past its Cloudflare page with it (2026-12-05).
