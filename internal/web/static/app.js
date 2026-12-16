@@ -178,6 +178,8 @@
     audio.src = b.dataset.src;
     audio.play();
   });
+  audio.addEventListener("play", function () { document.dispatchEvent(new CustomEvent("player:stop")); });
+  document.addEventListener("player:play", function () { audio.pause(); });
 
   ["play", "pause", "timeupdate", "loadedmetadata", "ended"].forEach(function (ev) {
     audio.addEventListener(ev, paint);

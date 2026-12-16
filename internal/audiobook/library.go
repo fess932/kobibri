@@ -1,8 +1,10 @@
 package audiobook
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -305,4 +307,68 @@ func (l *Library) Wanted() map[string][]int {
 		}
 	}
 	return out
+}
+
+func (l *Library) SaveParts(bookID string, index int, parts []time.Duration) error {
+	secs := make([]float64, len(parts))
+	for i, d := range parts {
+		secs[i] = d.Seconds()
+	}
+	data, err := json.Marshal(secs)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(l.ChapterBase(bookID, index)+".parts.json", data, 0o644)
+}
+
+func (l *Library) ChapterTrack(ctx context.Context, bookID string, index int) ([]byte, error) {
+	audio, ok := l.ChapterAudio(bookID, index)
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	base := l.ChapterBase(bookID, index)
+	made, err := os.Stat(audio)
+	if err != nil {
+		return nil, err
+	}
+	if cached, err := os.Stat(base + ".track.json"); err == nil && !cached.ModTime().Before(made.ModTime()) {
+		return os.ReadFile(base + ".track.json")
+	}
+	raw, err := os.ReadFile(audio)
+	if err != nil {
+		return nil, err
+	}
+	wav, err := ToWAV(ctx, raw)
+	if err != nil {
+		return nil, err
+	}
+	var segs []Segment
+	text, err := os.ReadFile(base + ".json")
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(text, &segs); err != nil {
+		return nil, err
+	}
+	var parts []time.Duration
+	if data, err := os.ReadFile(base + ".parts.json"); err == nil {
+		var secs []float64
+		if err := json.Unmarshal(data, &secs); err == nil {
+			for _, s := range secs {
+				parts = append(parts, time.Duration(s*float64(time.Second)))
+			}
+		}
+	}
+	track, err := BuildTrack(wav, segs, parts)
+	if err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(track)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(base+".track.json.tmp", data, 0o644); err == nil {
+		_ = os.Rename(base+".track.json.tmp", base+".track.json")
+	}
+	return data, nil
 }

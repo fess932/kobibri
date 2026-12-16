@@ -3,6 +3,8 @@ package web
 import (
 	"errors"
 	"io"
+	"io/fs"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -182,6 +184,27 @@ func (s *Server) handleChapterAudio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	serveAudio(w, r, p)
+}
+
+func (s *Server) handleChapterTrack(w http.ResponseWriter, r *http.Request) {
+	index, err := strconv.Atoi(r.PathValue("index"))
+	if s.imports == nil || err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := s.imports.Voices().ChapterTrack(r.Context(), r.PathValue("id"), index)
+	if errors.Is(err, fs.ErrNotExist) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		slog.Error("building a chapter's track", "book", r.PathValue("id"), "chapter", index, "err", err)
+		http.Error(w, "", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "private, max-age=60")
+	_, _ = w.Write(data)
 }
 
 func serveAudio(w http.ResponseWriter, r *http.Request, path string) {

@@ -9,6 +9,7 @@ import (
 type Segment struct {
 	Tag  int    `json:"tag"`
 	Text string `json:"text"`
+	Para int    `json:"p,omitempty"`
 }
 
 type piece struct {
@@ -211,7 +212,7 @@ func Mark(title string, paragraphs []string) []Segment {
 				segs[len(segs)-1].Text += pc.join + pc.text
 				continue
 			}
-			segs = append(segs, Segment{Tag: tag, Text: pc.text})
+			segs = append(segs, Segment{Tag: tag, Text: pc.text, Para: i})
 		}
 	}
 	return segs

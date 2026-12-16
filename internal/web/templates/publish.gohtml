@@ -187,7 +187,7 @@
           <td>
             <div class="actions end">
             {{if $v.Enabled}}
-              {{if index $v.Voiced .Index}}{{template "play" (dict "Src" (printf "/imports/%s/audio/%d" $p.BookID .Index) "Label" (t $L "publish.listen"))}}
+              {{if index $v.Voiced .Index}}<button type="button" class="btn btn-sm play" data-player-audio="/imports/{{$p.BookID}}/audio/{{.Index}}" data-player-track="/imports/{{$p.BookID}}/audio/{{.Index}}/track" data-title="{{$p.Title}} · {{.Title}}" data-label="{{t $L "publish.listen"}}" data-close="{{t $L "player.close"}}" data-follow="{{t $L "player.follow"}}" data-back="{{t $L "player.back"}}" data-forward="{{t $L "player.forward"}}" data-play-label="{{t $L "player.play"}}" data-speed="{{t $L "player.speed"}}"><span class="play-icon" aria-hidden="true">▶</span><span class="play-time">{{t $L "publish.listen"}}</span></button>
               {{else if eq $v.Now .Index}}<span class="pill pill-accent">{{t $L "voice.chapterNow"}}</span>
               {{else if index $v.Wanted .Index}}<span class="pill">{{t $L "voice.chapterQueued"}}</span>
               {{else if and .Done $v.Voice}}

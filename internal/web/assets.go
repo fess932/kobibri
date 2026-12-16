@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"net/http"
 	"sync"
+
+	"github.com/fess932/kobibri/internal/player"
 )
 
 var assetVersions = sync.OnceValue(func() map[string]string {
@@ -22,6 +24,12 @@ var assetVersions = sync.OnceValue(func() map[string]string {
 		versions[path[len("static/"):]] = hex.EncodeToString(sum[:6])
 		return nil
 	})
+	for _, name := range []string{"player.js", "player.css"} {
+		if body, err := fs.ReadFile(player.Assets, name); err == nil {
+			sum := sha256.Sum256(body)
+			versions["player/"+name] = hex.EncodeToString(sum[:6])
+		}
+	}
 	return versions
 })
 

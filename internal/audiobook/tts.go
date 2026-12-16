@@ -78,7 +78,7 @@ func (t *TTS) Voice(ctx context.Context, sample string, seed int) ([]byte, error
 	return t.Say(ctx, sample, seed, 900, nil, "")
 }
 
-func (t *TTS) Chapter(ctx context.Context, segs []Segment, ref []byte, refText string, onPart func(part, parts int)) ([]byte, error) {
+func split(segs []Segment) [][]Segment {
 	var parts [][]Segment
 	var cur []Segment
 	size := 0
@@ -93,8 +93,16 @@ func (t *TTS) Chapter(ctx context.Context, segs []Segment, ref []byte, refText s
 	if len(cur) > 0 {
 		parts = append(parts, cur)
 	}
+	return parts
+}
+
+const partPause = 400 * time.Millisecond
+
+func (t *TTS) Chapter(ctx context.Context, segs []Segment, ref []byte, refText string, onPart func(part, parts int)) ([]byte, []time.Duration, error) {
+	parts := split(segs)
 	tags := Tags(refText)
 	var audio [][]byte
+	var took []time.Duration
 	for n, part := range parts {
 		if onPart != nil {
 			onPart(n+1, len(parts))
@@ -117,7 +125,7 @@ func (t *TTS) Chapter(ctx context.Context, segs []Segment, ref []byte, refText s
 		for seed := 1; seed <= 3; seed++ {
 			got, err := t.Say(ctx, b.String(), seed, 3000, ref, refText)
 			if err != nil {
-				return nil, fmt.Errorf("part %d: %w", n+1, err)
+				return nil, nil, fmt.Errorf("part %d: %w", n+1, err)
 			}
 			data = got
 			took, _ := Duration(got)
@@ -127,8 +135,11 @@ func (t *TTS) Chapter(ctx context.Context, segs []Segment, ref []byte, refText s
 			slog.Warn("voicing: a part came out the wrong length, again", "part", n+1, "took", took, "expected", expect, "seed", seed)
 		}
 		audio = append(audio, data)
+		d, _ := Duration(data)
+		took = append(took, d)
 	}
-	return Join(audio, 400*time.Millisecond)
+	wav, err := Join(audio, partPause)
+	return wav, took, err
 }
 
 type wavInfo struct {

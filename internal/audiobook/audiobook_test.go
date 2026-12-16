@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -86,9 +88,9 @@ func TestMarkAlternatesTurnsAndKeepsTheTitleNarrated(t *testing.T) {
 		"*БАХ*",
 	})
 	want := []Segment{
-		{0, "Глава 1. Нечто"}, {0, "Король поднял руку."},
-		{1, "Уберите его!"}, {0, "скомандовал король."},
-		{2, "Это не моя вина!"}, {0, "Бах!"},
+		{0, "Глава 1. Нечто", 0}, {0, "Король поднял руку.", 1},
+		{1, "Уберите его!", 2}, {0, "скомандовал король.", 2},
+		{2, "Это не моя вина!", 3}, {0, "Бах!", 4},
 	}
 	if len(segs) != len(want) {
 		t.Fatalf("got %+v", segs)
@@ -120,7 +122,7 @@ func (f fakeModel) JSON(_ context.Context, _, user string, _ map[string]any, out
 }
 
 func TestSpellNumbersAcceptsOnlyFaithfulAnswers(t *testing.T) {
-	segs := []Segment{{0, "Глава 1. Начало"}, {0, "Без чисел."}, {1, "У меня 15 человек."}}
+	segs := []Segment{{Text: "Глава 1. Начало"}, {Text: "Без чисел."}, {Tag: 1, Text: "У меня 15 человек."}}
 	m := fakeModel(func(user string) string {
 		if !strings.Contains(user, "[0]") || strings.Contains(user, "[1]") {
 			t.Errorf("asked about %q", user)
@@ -175,15 +177,15 @@ func TestChapterSendsReferenceAndMapsMissingTags(t *testing.T) {
 	}))
 	defer srv.Close()
 	tts := &TTS{URL: srv.URL, Model: "drama"}
-	out, err := tts.Chapter(context.Background(), []Segment{{0, "Он вошёл."}, {2, "Кто здесь?"}}, wav(3), "<|speaker:0|>Раз. <|speaker:1|>Два.", nil)
+	out, parts, err := tts.Chapter(context.Background(), []Segment{{Text: "Он вошёл."}, {Tag: 2, Text: "Кто здесь?"}}, wav(3), "<|speaker:0|>Раз. <|speaker:1|>Два.", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(inputs) != 1 || inputs[0] != "<|speaker:0|>Он вошёл. <|speaker:0|>Кто здесь?" {
 		t.Errorf("inputs %q", inputs)
 	}
-	if _, err := Duration(out); err != nil {
-		t.Error(err)
+	if d, err := Duration(out); err != nil || len(parts) != 1 || d != parts[0]+partPause {
+		t.Errorf("audio %v, parts %v, err %v", d, parts, err)
 	}
 }
 
@@ -221,5 +223,28 @@ func TestLibraryKeepsVoicesAndRefusesToDeleteOneInUse(t *testing.T) {
 	}
 	if _, err := os.Stat(l.voiceDir(kept)); !os.IsNotExist(err) {
 		t.Error("deleted voice still on disk")
+	}
+}
+
+func TestAChapterTrackIsBuiltOnceAndKept(t *testing.T) {
+	l := &Library{Root: t.TempDir()}
+	base := l.ChapterBase("b", 1)
+	if err := os.MkdirAll(filepath.Dir(base), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(base+".wav", pcmWAV(1000, 2, 0.5, 2), 0o644)
+	_ = os.WriteFile(base+".json", []byte(`[{"tag":0,"text":"Глава 1"},{"tag":0,"text":"Раз. Два.","p":1}]`), 0o644)
+	if err := l.SaveParts("b", 1, []time.Duration{4500 * time.Millisecond}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := l.ChapterTrack(context.Background(), "b", 1)
+	if err != nil || !strings.Contains(string(data), `"text":"Два."`) {
+		t.Fatalf("track %s, %v", data, err)
+	}
+	if _, err := os.Stat(base + ".track.json"); err != nil {
+		t.Error("the track was not kept")
+	}
+	if _, err := l.ChapterTrack(context.Background(), "b", 2); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("an unvoiced chapter: %v", err)
 	}
 }

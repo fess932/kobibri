@@ -413,10 +413,13 @@ func (im *Importer) voiceNext(ctx context.Context, bookID, voiceID string, asked
 		im.events.Publish(events.Imports)
 	}()
 	began := time.Now()
-	wav, err := im.tts.Chapter(ctx, segs, ref, refText, func(part, parts int) {
+	wav, parts, err := im.tts.Chapter(ctx, segs, ref, refText, func(part, parts int) {
 		im.setVoicing(func(v *VoiceProgress) { v.Part, v.Parts = part, parts })
 	})
 	if err != nil {
+		return false, err
+	}
+	if err := im.library.SaveParts(bookID, index, parts); err != nil {
 		return false, err
 	}
 	out, err := audiobook.Encode(ctx, wav, im.library.ChapterBase(bookID, index))
