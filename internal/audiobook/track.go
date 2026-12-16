@@ -16,9 +16,8 @@ const (
 	quietLevel    = 400
 	quietWindow   = 0.01
 	sentencePause = 0.12
-	partGap       = 0.35
-	partReach     = 15.0
-	sentenceReach = 2.0
+	pauseChars    = 6.0
+	pauseBonus    = 0.3
 )
 
 var cueRe = regexp.MustCompile(`[^.!?…]+(?:[.!?…]+["»”)]*|$)`)
@@ -44,8 +43,9 @@ func BuildTrack(wav []byte, segs []Segment, parts []time.Duration) (player.Track
 	}
 	var cues []player.Cue
 	n := 0
-	for k, sp := range partSpans(groups, parts, total, quiet) {
-		var texts []player.Cue
+	spans := partSpans(groups, parts, total)
+	var texts []player.Cue
+	for k := range groups {
 		for _, s := range groups[k] {
 			para, head := s.Para, s.Para == 0
 			if !paras {
@@ -58,7 +58,13 @@ func BuildTrack(wav []byte, segs []Segment, parts []time.Duration) (player.Track
 				}
 			}
 		}
-		cues = append(cues, spread(texts, sp, quiet)...)
+		if len(spans) == len(groups) {
+			cues = append(cues, spread(texts, spans[k], quiet)...)
+			texts = nil
+		}
+	}
+	if len(texts) > 0 {
+		cues = spread(texts, spans[0], quiet)
 	}
 	return player.Track{Duration: round(total), Peaks: player.Peaks(samples, peakCount), Cues: cues}, nil
 }
@@ -100,43 +106,139 @@ func pauses(samples []int16, rate float64) []span {
 	return out
 }
 
-func partSpans(groups [][]Segment, parts []time.Duration, total float64, quiet []span) []span {
+func partSpans(groups [][]Segment, parts []time.Duration, total float64) []span {
+	if len(parts) != len(groups) {
+		return []span{{0, total}}
+	}
 	out := make([]span, len(groups))
-	if len(parts) == len(groups) {
-		at := 0.0
-		for k, d := range parts {
-			out[k] = span{at, min(at+d.Seconds(), total)}
-			at += d.Seconds() + partPause.Seconds()
-		}
-		return out
+	at := 0.0
+	for k, d := range parts {
+		out[k] = span{at, min(at+d.Seconds(), total)}
+		at += d.Seconds() + partPause.Seconds()
 	}
-	weights := make([]float64, len(groups))
-	for k, g := range groups {
-		for _, s := range g {
-			weights[k] += float64(len([]rune(s.Text)))
-		}
-	}
-	var long []span
-	for _, q := range quiet {
-		if q.to-q.from >= partGap {
-			long = append(long, q)
-		}
-	}
-	return cut(weights, span{0, total}, long, partReach)
+	return out
+}
+
+func weight(text string) float64 {
+	return float64(len([]rune(text))) + pauseChars*float64(strings.Count(text, ",")+strings.Count(text, ";")+strings.Count(text, ":")+strings.Count(text, "—"))
 }
 
 func spread(cues []player.Cue, sp span, quiet []span) []player.Cue {
 	weights := make([]float64, len(cues))
 	for i, c := range cues {
-		weights[i] = float64(len([]rune(c.Text)))
+		weights[i] = weight(c.Text)
 	}
-	for i, s := range cut(weights, sp, quiet, sentenceReach) {
+	for i, s := range align(weights, sp, quiet) {
 		cues[i].Start, cues[i].End = round(s.from), round(s.to)
 	}
 	return cues
 }
 
-func cut(weights []float64, sp span, quiet []span, reach float64) []span {
+func align(weights []float64, sp span, quiet []span) []span {
+	n := len(weights)
+	var cand []span
+	for _, q := range quiet {
+		if q.from > sp.from && q.to < sp.to {
+			cand = append(cand, q)
+		}
+	}
+	if n <= 1 || len(cand) < n-1 {
+		return cut(weights, sp)
+	}
+	sum := 0.0
+	for _, w := range weights {
+		sum += w
+	}
+	rate := (sp.to - sp.from) * 0.9 / sum
+	var best []span
+	for range 2 {
+		got := choose(weights, sp, cand, rate)
+		if got == nil {
+			break
+		}
+		best = got
+		speech := 0.0
+		for _, s := range got {
+			speech += s.to - s.from
+		}
+		rate = speech / sum
+	}
+	if best == nil {
+		return cut(weights, sp)
+	}
+	return best
+}
+
+func choose(weights []float64, sp span, cand []span, rate float64) []span {
+	n, m := len(weights), len(cand)
+	inf := math.Inf(1)
+	cost := func(k int, from, to float64) float64 {
+		want := weights[k] * rate
+		got := to - from
+		if got < want*0.3 || got > want*3 {
+			return inf
+		}
+		r := math.Log(got / want)
+		return r * r * min(1, weights[k]/40)
+	}
+	bonus := func(q span) float64 { return pauseBonus * min(q.to-q.from, 0.8) }
+	prev := make([]float64, m)
+	from := make([][]int32, n-1)
+	for j := range cand {
+		prev[j] = cost(0, sp.from, cand[j].from) - bonus(cand[j])
+	}
+	from[0] = make([]int32, m)
+	for k := 1; k < n-1; k++ {
+		cur := make([]float64, m)
+		from[k] = make([]int32, m)
+		for j := range cand {
+			cur[j] = inf
+			for i := j - 1; i >= 0; i-- {
+				if prev[i] == inf {
+					continue
+				}
+				got := cand[j].from - cand[i].to
+				if got > weights[k]*rate*3 {
+					break
+				}
+				if c := prev[i] + cost(k, cand[i].to, cand[j].from); c < cur[j] {
+					cur[j], from[k][j] = c, int32(i)
+				}
+			}
+			if cur[j] < inf {
+				cur[j] -= bonus(cand[j])
+			}
+		}
+		prev = cur
+	}
+	end, at := inf, -1
+	for j := range cand {
+		if prev[j] == inf {
+			continue
+		}
+		if c := prev[j] + cost(n-1, cand[j].to, sp.to); c < end {
+			end, at = c, j
+		}
+	}
+	if at < 0 {
+		return nil
+	}
+	picks := make([]int, n-1)
+	for k := n - 2; k >= 0; k-- {
+		picks[k] = at
+		at = int(from[k][at])
+	}
+	out := make([]span, n)
+	start := sp.from
+	for k, j := range picks {
+		out[k] = span{start, cand[j].from}
+		start = cand[j].to
+	}
+	out[n-1] = span{start, sp.to}
+	return out
+}
+
+func cut(weights []float64, sp span) []span {
 	out := make([]span, len(weights))
 	sum := 0.0
 	for _, w := range weights {
@@ -145,21 +247,9 @@ func cut(weights []float64, sp span, quiet []span, reach float64) []span {
 	at, acc := sp.from, 0.0
 	for i, w := range weights {
 		acc += w
-		if i == len(weights)-1 {
-			out[i] = span{at, sp.to}
-			break
-		}
-		guess := sp.from + (sp.to-sp.from)*acc/sum
-		end, next := guess, guess
-		best := reach
-		for _, q := range quiet {
-			mid := (q.from + q.to) / 2
-			if d := math.Abs(mid - guess); d < best && q.from > at && q.to < sp.to {
-				best, end, next = d, q.from, q.to
-			}
-		}
+		end := sp.from + (sp.to-sp.from)*acc/sum
 		out[i] = span{at, end}
-		at = next
+		at = end
 	}
 	return out
 }
