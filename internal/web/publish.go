@@ -24,6 +24,7 @@ type publishData struct {
 	Info     string
 	Chapters string
 	Voice    webimport.VoiceState
+	OwnCover bool
 }
 
 type genreName struct {
@@ -139,14 +140,45 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	_, ownCover := s.imports.CoverState(r.Context(), pub.BookID)
 	s.render(w, r, "publish.gohtml", page{
 		Title: T(lang, "publish.title") + " · " + pub.Title, Nav: "imports",
 		Data: publishData{
-			Pager: pg, Pub: pub, Genres: genres, Info: publicationInfo(lang, pub, genres), Voice: voice,
+			Pager: pg, Pub: pub, Genres: genres, Info: publicationInfo(lang, pub, genres), Voice: voice, OwnCover: ownCover,
 			Chapters: s.publicBase(r) + "/imports/" + pub.BookID + "/publish/" +
 				newReadPass(pub.BookID, userFrom(r.Context()).ID, time.Now()) + "/chapters.json",
 		},
 	})
+}
+
+func (s *Server) handlePublishDetails(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	back := "/imports/" + id + "/publish"
+	if s.imports == nil {
+		redirect(w, r, "/imports", "", "flash.importsOff")
+		return
+	}
+	var authors []string
+	if r.FormValue("reset") != "1" {
+		for _, a := range strings.Split(r.FormValue("authors"), ",") {
+			if a = strings.TrimSpace(a); a != "" {
+				authors = append(authors, a)
+			}
+		}
+	}
+	title, description := strings.TrimSpace(r.FormValue("title")), strings.TrimSpace(strings.ReplaceAll(r.FormValue("description"), "\r\n", "\n"))
+	if r.FormValue("reset") == "1" {
+		title, description = "", ""
+	}
+	if err := s.imports.SetDetails(r.Context(), id, title, description, authors); err != nil {
+		redirect(w, r, back, "", "flash.detailsFailed")
+		return
+	}
+	if err := s.imports.StartRebuild(s.background, id); err != nil {
+		redirect(w, r, back, "flash.detailsLater", "")
+		return
+	}
+	redirect(w, r, back, "flash.detailsSaved", "")
 }
 
 func (s *Server) handlePublishZip(w http.ResponseWriter, r *http.Request) {

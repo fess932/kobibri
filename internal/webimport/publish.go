@@ -35,6 +35,17 @@ type Publication struct {
 	Queued        int
 	Collisions    []string
 	Mismatches    []string
+	Edited        bool
+}
+
+// SetDetails keeps the owner's own title, description and authors over the
+// translated ones; empty values hand a field back to the translation.
+func (im *Importer) SetDetails(ctx context.Context, bookID, title, description string, authors []string) error {
+	p, _, err := im.openPublishing(ctx, bookID)
+	if err != nil {
+		return err
+	}
+	return p.ts.SetBook(p.remoteID, source.Edit{Title: title, Description: description, Authors: authors})
 }
 
 type PublishedChapter struct {
@@ -96,6 +107,18 @@ func (im *Importer) Publication(ctx context.Context, bookID string) (*Publicatio
 		Authors:       st.Book.Authors,
 		Genres:        st.Book.Genres,
 		Description:   plainText(st.Book.Description),
+	}
+	if e := p.ts.Edited(p.remoteID); e.Title != "" || e.Description != "" || len(e.Authors) > 0 {
+		pub.Edited = true
+		if e.Title != "" {
+			pub.Title = e.Title
+		}
+		if e.Description != "" {
+			pub.Description = e.Description
+		}
+		if len(e.Authors) > 0 {
+			pub.Authors = e.Authors
+		}
 	}
 	if g, err := glossary.Load(filepath.Join(p.ts.BookDir(p.remoteID), "glossary.json")); err == nil {
 		for _, c := range g.Collisions() {

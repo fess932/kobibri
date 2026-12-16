@@ -22,40 +22,7 @@
     <img class="cover" src="/books/{{$b.ID}}/cover?size=large{{if $b.CoverImageID}}&v={{$b.CoverImageID}}{{end}}"
          alt="" width="200" height="267">
     {{if $d.CoverEdit}}
-    <button class="btn btn-sm cover-change" type="button" data-cover-open="cover-{{$b.ID}}">{{t $L "cover.change"}}</button>
-    <dialog class="cover-dialog" id="cover-{{$b.ID}}" hx-preserve>
-      <form method="post" enctype="multipart/form-data" action="/imports/{{$b.ID}}/cover?csrf={{$csrf}}" hx-boost="false"
-            data-cover-form data-too-big="{{t $L "cover.tooBig"}}" data-not-image="{{t $L "cover.notImage"}}"
-            data-too-small="{{t $L "cover.tooSmall"}}" data-low-res="{{t $L "cover.lowRes"}}">
-        <input type="hidden" name="csrf" value="{{$csrf}}">
-        <h2>{{t $L "cover.title"}}</h2>
-        <label class="cover-file">{{t $L "cover.file"}} <input type="file" name="cover" accept="image/jpeg,image/png,image/webp" required></label>
-        <div class="cover-stage" hidden>
-          <canvas width="480" height="720"></canvas>
-          <div class="cover-tools">
-            <label>{{t $L "cover.shape"}}
-              <select data-cover-shape>
-                <option value="0.6667">{{t $L "cover.book"}}</option>
-                <option value="0.75">{{t $L "cover.screen"}}</option>
-                <option value="0">{{t $L "cover.whole"}}</option>
-              </select>
-            </label>
-            <label>{{t $L "cover.zoom"}} <input type="range" min="1" max="4" step="0.01" value="1" data-cover-zoom></label>
-          </div>
-        </div>
-        <p class="hint" data-cover-note>{{t $L "cover.hint"}}</p>
-        <div class="cover-actions">
-          <button class="btn btn-primary" type="submit">{{t $L "cover.save"}}</button>
-          <button class="btn btn-quiet" type="button" data-cover-close>{{t $L "cover.cancel"}}</button>
-        </div>
-      </form>
-      {{if $d.OwnCover}}
-      <form method="post" action="/imports/{{$b.ID}}/cover/reset">
-        <input type="hidden" name="csrf" value="{{$csrf}}">
-        <button class="btn btn-sm btn-quiet" type="submit">{{t $L "cover.reset"}}</button>
-      </form>
-      {{end}}
-    </dialog>
+    {{template "coverdialog" (dict "ID" $b.ID "CSRF" $csrf "Lang" $L "Own" $d.OwnCover)}}
     {{end}}
     {{if $d.Progress.Started}}
     <div class="book-progress" style="margin-top:10px">
@@ -359,4 +326,44 @@
 </div>
 
 {{template "shell-end" .}}
+{{end}}
+
+{{define "coverdialog"}}
+{{$id := .ID}}{{$csrf := .CSRF}}{{$L := .Lang}}
+    <button class="btn btn-sm cover-change" type="button" data-cover-open="cover-{{$id}}">{{t $L "cover.change"}}</button>
+    <dialog class="cover-dialog" id="cover-{{$id}}" hx-preserve>
+      <form method="post" enctype="multipart/form-data" action="/imports/{{$id}}/cover?csrf={{$csrf}}" hx-boost="false"
+            data-cover-form data-too-big="{{t $L "cover.tooBig"}}" data-not-image="{{t $L "cover.notImage"}}"
+            data-too-small="{{t $L "cover.tooSmall"}}" data-low-res="{{t $L "cover.lowRes"}}">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        {{with .Back}}<input type="hidden" name="back" value="{{.}}">{{end}}
+        <h2>{{t $L "cover.title"}}</h2>
+        <label class="cover-file">{{t $L "cover.file"}} <input type="file" name="cover" accept="image/jpeg,image/png,image/webp" required></label>
+        <div class="cover-stage" hidden>
+          <canvas width="480" height="720"></canvas>
+          <div class="cover-tools">
+            <label>{{t $L "cover.shape"}}
+              <select data-cover-shape>
+                <option value="0.6667">{{t $L "cover.book"}}</option>
+                <option value="0.75">{{t $L "cover.screen"}}</option>
+                <option value="0">{{t $L "cover.whole"}}</option>
+              </select>
+            </label>
+            <label>{{t $L "cover.zoom"}} <input type="range" min="1" max="4" step="0.01" value="1" data-cover-zoom></label>
+          </div>
+        </div>
+        <p class="hint" data-cover-note>{{t $L "cover.hint"}}</p>
+        <div class="cover-actions">
+          <button class="btn btn-primary" type="submit">{{t $L "cover.save"}}</button>
+          <button class="btn btn-quiet" type="button" data-cover-close>{{t $L "cover.cancel"}}</button>
+        </div>
+      </form>
+      {{if .Own}}
+      <form method="post" action="/imports/{{$id}}/cover/reset">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        {{with .Back}}<input type="hidden" name="back" value="{{.}}">{{end}}
+        <button class="btn btn-sm btn-quiet" type="submit">{{t $L "cover.reset"}}</button>
+      </form>
+      {{end}}
+    </dialog>
 {{end}}

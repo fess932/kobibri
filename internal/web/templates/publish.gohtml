@@ -19,30 +19,39 @@
 <section class="card">
   <div class="card-head"><div><h2>{{t $L "publish.details"}}</h2><p>{{t $L "publish.downloadHint"}}</p></div></div>
   <div class="card-body stack">
-    <div class="field">
-      <label for="pub-title">{{t $L "publish.titleRu"}}</label>
-      <input id="pub-title" type="text" readonly value="{{$p.Title}}">
-    </div>
-    <div class="field">
-      <label for="pub-original">{{t $L "publish.original"}}</label>
-      <input id="pub-original" type="text" readonly value="{{$p.OriginalTitle}}">
-    </div>
-    <div class="field">
-      <label for="pub-author">{{t $L "publish.author"}}</label>
-      <input id="pub-author" type="text" readonly value="{{range $i, $a := $p.Authors}}{{if $i}}, {{end}}{{$a}}{{end}}">
-    </div>
-    <div class="field">
-      <span class="field-label">{{t $L "publish.genres"}}</span>
-      <p>{{range $d.Genres}}<span class="pill">{{if .Russian}}{{.Russian}} · {{end}}{{.Original}}</span> {{end}}</p>
-      <p class="hint">{{t $L "publish.genresHint"}}</p>
-    </div>
-    <div class="field">
-      <label for="pub-description">{{t $L "publish.description"}}</label>
-      <textarea id="pub-description" rows="10" readonly>{{$p.Description}}</textarea>
-    </div>
+    <form class="stack" method="post" action="/imports/{{$p.BookID}}/publish/details">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <div class="field">
+        <label for="pub-title">{{t $L "publish.titleRu"}}</label>
+        <input id="pub-title" name="title" type="text" value="{{$p.Title}}">
+      </div>
+      <div class="field">
+        <label for="pub-original">{{t $L "publish.original"}}</label>
+        <input id="pub-original" type="text" readonly value="{{$p.OriginalTitle}}">
+      </div>
+      <div class="field">
+        <label for="pub-author">{{t $L "publish.author"}}</label>
+        <input id="pub-author" name="authors" type="text" value="{{range $i, $a := $p.Authors}}{{if $i}}, {{end}}{{$a}}{{end}}">
+      </div>
+      <div class="field">
+        <span class="field-label">{{t $L "publish.genres"}}</span>
+        <p>{{range $d.Genres}}<span class="pill">{{if .Russian}}{{.Russian}} · {{end}}{{.Original}}</span> {{end}}</p>
+        <p class="hint">{{t $L "publish.genresHint"}}</p>
+      </div>
+      <div class="field">
+        <label for="pub-description">{{t $L "publish.description"}}</label>
+        <textarea id="pub-description" name="description" rows="10">{{$p.Description}}</textarea>
+      </div>
+      <p class="hint">{{t $L "publish.editHint"}}</p>
+      <div class="actions">
+        <button class="btn btn-primary" type="submit">{{t $L "publish.save"}}</button>
+        {{if $p.Edited}}<button class="btn btn-quiet" type="submit" name="reset" value="1">{{t $L "publish.reset"}}</button>{{end}}
+      </div>
+    </form>
     <div class="field">
       <span class="field-label">{{t $L "publish.cover"}}</span>
       <p><a href="/books/{{$p.BookID}}/cover?size=large"><img class="cover" src="/books/{{$p.BookID}}/cover?size=large" alt="" width="200" height="267"></a></p>
+      {{template "coverdialog" (dict "ID" $p.BookID "CSRF" $csrf "Lang" $L "Own" $d.OwnCover "Back" (printf "/imports/%s/publish" $p.BookID))}}
     </div>
     <div class="field">
       <label for="pub-info">info.txt</label>

@@ -15,9 +15,16 @@ const (
 	minCoverHeight = 400
 )
 
-func (s *Server) handleCoverUpload(w http.ResponseWriter, r *http.Request) {
+func coverBack(r *http.Request) string {
 	id := r.PathValue("id")
-	back := "/books/" + id
+	if b := r.FormValue("back"); b == "/imports/"+id+"/publish" {
+		return b
+	}
+	return "/books/" + id
+}
+
+func (s *Server) handleCoverUpload(w http.ResponseWriter, r *http.Request) {
+	back := coverBack(r)
 	if s.imports == nil {
 		http.NotFound(w, r)
 		return
@@ -64,7 +71,7 @@ func (s *Server) handleCoverReset(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) coverDone(w http.ResponseWriter, r *http.Request, jpeg []byte) {
 	id := r.PathValue("id")
-	back := "/books/" + id
+	back := coverBack(r)
 	if err := s.imports.SetCover(r.Context(), id, jpeg); err != nil {
 		redirect(w, r, back, "", "flash.coverFailed")
 		return
