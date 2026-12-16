@@ -248,7 +248,7 @@
   }
 
   function show() {
-    if (!document.body.contains(dlg)) document.body.append(dlg);
+    if (!dlg.isConnected) document.documentElement.append(dlg);
     if (!dlg.open) dlg.showModal();
     follow = true;
     ui.follow.hidden = true;
