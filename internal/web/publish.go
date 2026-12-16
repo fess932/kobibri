@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -224,6 +225,15 @@ func editorDoc(heading string, paragraphs []string) *editNode {
 	return doc
 }
 
+var leadingNumber = regexp.MustCompile(`^\s*0*(\d+)\s*[-—–.:]\s*`)
+
+func withoutNumber(name, number string) string {
+	if m := leadingNumber.FindStringSubmatch(name); m != nil && m[1] == strings.TrimLeft(number, "0") {
+		return name[len(m[0]):]
+	}
+	return name
+}
+
 func siteHeading(number string, index int) (string, string) {
 	if number == "" {
 		number = strconv.Itoa(index)
@@ -310,7 +320,7 @@ func (s *Server) handleSiteChapter(w http.ResponseWriter, r *http.Request) {
 	number, name := siteHeading(t.Number, t.Index)
 	ch := siteChapter{
 		Index: t.Index, Volume: volumeOrFirst(t.Volume), Number: number, Name: name,
-		Done: true, Doc: editorDoc(t.Name, t.Paragraphs),
+		Done: true, Doc: editorDoc(withoutNumber(t.Name, number), t.Paragraphs),
 	}
 	for _, c := range pub.Chapters {
 		if c.Index == index {

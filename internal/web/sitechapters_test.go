@@ -20,6 +20,20 @@ func TestEditorDocKeepsParagraphsAndLineBreaks(t *testing.T) {
 	}
 }
 
+func TestTheHeadingDropsTheNumberTheNameRepeats(t *testing.T) {
+	for name, want := range map[string]string{
+		"001-Чэнь Ю": "Чэнь Ю", "010 — Успех": "Успех", "12. Двенадцать": "12. Двенадцать", "Без номера": "Без номера",
+	} {
+		number := "1"
+		if want == "Успех" {
+			number = "10"
+		}
+		if got := withoutNumber(name, number); got != want {
+			t.Errorf("%q: got %q, want %q", name, got, want)
+		}
+	}
+}
+
 func TestSiteTitleIsTheNumberOnly(t *testing.T) {
 	if n, h := siteHeading("5", 9); n != "5" || h != "Глава 5" {
 		t.Fatalf("got %q %q", n, h)
