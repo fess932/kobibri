@@ -13,6 +13,8 @@ const (
 	Imports Topic = "imports"
 )
 
+var All = []Topic{Library, Sources, Devices, Users, Uploads, Imports}
+
 type Bus struct {
 	mu   sync.Mutex
 	subs map[chan Topic]struct{}

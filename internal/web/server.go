@@ -327,8 +327,15 @@ func templateFuncs() template.FuncMap {
 		"blurb": blurb,
 		"dict":  templateDict,
 		"asset": assetPath,
-		"msg":   Msg,
-		"join":  strings.Join,
+		"topics": func() string {
+			names := make([]string, len(events.All))
+			for i, t := range events.All {
+				names[i] = string(t)
+			}
+			return strings.Join(names, " ")
+		},
+		"msg":  Msg,
+		"join": strings.Join,
 		"langs": func() []struct {
 			Code Lang
 			Name string

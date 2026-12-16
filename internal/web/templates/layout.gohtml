@@ -62,7 +62,7 @@
     </div>
   </nav>
 
-  <div id="events" hx-sse:connect="/events" hx-preserve hidden></div>
+  <div id="events" hx-sse:connect="/events" data-topics="{{topics}}" hx-preserve hidden></div>
   <main class="main">
     {{if libraryNav .Nav}}
     <nav class="subnav" aria-label="{{t .Lang "nav.library"}}">

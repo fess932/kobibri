@@ -179,6 +179,14 @@
     audio.play();
   });
   audio.addEventListener("play", function () { document.dispatchEvent(new CustomEvent("player:stop")); });
+
+  var sseOnce = false;
+  document.addEventListener("htmx:sse:after:connection", function (e) {
+    if (sseOnce) {
+      (e.target.dataset.topics || "").split(" ").forEach(function (t) { if (t) htmx.trigger(document.body, t); });
+    }
+    sseOnce = true;
+  });
   document.addEventListener("player:play", function () { audio.pause(); });
 
   ["play", "pause", "timeupdate", "loadedmetadata", "ended"].forEach(function (ev) {
