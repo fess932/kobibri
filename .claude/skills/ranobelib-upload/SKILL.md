@@ -29,7 +29,8 @@ user's own login. The site builds the request itself; nothing here guesses its A
   format on their edit pages (2026-12-16).
 - A new chapter shows "На модерации" on the site. That is normal. A moderator can reject
   it: a notification says so with no reason, and the rejected chapters drop out of the
-  chapters list (I Have Quirky Notes 1–30, 2026-12-16). Stop and tell the owner then.
+  chapters list (I Have Quirky Notes 1–30, 2026-12-16; the re-uploaded chapter 1 was then accepted, so
+  probably a misclick). Stop and tell the owner then.
 
 ## Steps
 
