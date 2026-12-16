@@ -274,8 +274,8 @@ var catalog = map[string]map[Lang]string{
 	"imports.remaining":   {LangEN: "about %s to the end", LangRU: "до конца ≈ %s"},
 	"imports.changeRange": {LangEN: "Chapters…", LangRU: "Главы…"},
 	"imports.changeRangeHint": {
-		LangEN: "Positions in the translation's list. Empty last chapter: up to the end, and new chapters keep coming. The book stays the same book on the reader.",
-		LangRU: "Номера по списку перевода. Без последней — до конца, и новые главы продолжат приходить. На читалке это останется той же книгой.",
+		LangEN: "Positions in the translation's list. Empty or 0 as the last chapter: up to the end, and new chapters keep coming. The book stays the same book on the reader.",
+		LangRU: "Номера по списку перевода. Пусто или 0 в последней — до конца, и новые главы продолжат приходить. На читалке это останется той же книгой.",
 	},
 	"imports.save":               {LangEN: "Apply", LangRU: "Применить"},
 	"imports.starting":           {LangEN: "starting…", LangRU: "запускаю…"},

@@ -35,7 +35,7 @@
         </div>
         <div class="field" style="flex: 0 1 120px">
           <label for="to">{{t $L "imports.toChapter"}}</label>
-          <input id="to" name="to" type="number" min="1" inputmode="numeric"
+          <input id="to" name="to" type="number" min="0" inputmode="numeric"
                  value="{{if $d.To}}{{$d.To}}{{end}}" placeholder="{{t $L "imports.toLast"}}">
         </div>
         <button class="btn btn-primary" type="submit">{{t $L "imports.lookUp"}}</button>
@@ -99,7 +99,7 @@
                      style="width: 6em" value="{{if $d.From}}{{$d.From}}{{end}}"
                      placeholder="1" aria-label="{{t $L "imports.fromChapter"}}">
               –
-              <input name="to" type="number" min="1" inputmode="numeric"
+              <input name="to" type="number" min="0" inputmode="numeric"
                      style="width: 6em" value="{{if $d.To}}{{$d.To}}{{end}}"
                      placeholder="{{.Chapters}}" aria-label="{{t $L "imports.toChapter"}}">
               <button class="btn btn-sm btn-primary" type="submit">{{t $L "imports.download"}}</button>
@@ -201,7 +201,7 @@
                 <label>{{t $L "imports.fromChapter"}}
                   <input name="from" type="number" min="1" inputmode="numeric" value="{{if .FromChapter}}{{.FromChapter}}{{end}}" placeholder="1"></label>
                 <label>{{t $L "imports.toChapter"}}
-                  <input name="to" type="number" min="1" inputmode="numeric" value="{{if .ToChapter}}{{.ToChapter}}{{end}}" placeholder="{{t $L "imports.toLast"}}"></label>
+                  <input name="to" type="number" min="0" inputmode="numeric" value="{{if .ToChapter}}{{.ToChapter}}{{end}}" placeholder="{{t $L "imports.toLast"}}"></label>
                 <button class="btn btn-sm btn-primary" type="submit">{{t $L "imports.save"}}</button>
                 <p class="hint">{{t $L "imports.changeRangeHint"}}</p>
               </form>
