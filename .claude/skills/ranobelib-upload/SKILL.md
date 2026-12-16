@@ -25,9 +25,11 @@ user's own login. The site builds the request itself; nothing here guesses its A
 - The title field gets only `Глава N`; the chapter's name opens the text as a level 2
   heading, centred (owner, 2026-12-16: the title field is capped at 160 characters). The owner does
   not trust how the site displays the number field, so the number stays in the title even
-  though it also has its own field. kobibri builds both. Florida Man 1–30 went up with the
-  older `Глава N. Название` titles.
-- A new chapter shows "На модерации" on the site. That is normal.
+  though it also has its own field. kobibri builds both. Florida Man 1–30 were moved to this
+  format on their edit pages (2026-12-16).
+- A new chapter shows "На модерации" on the site. That is normal. A moderator can reject
+  it: a notification says so with no reason, and the rejected chapters drop out of the
+  chapters list (I Have Quirky Notes 1–30, 2026-12-16). Stop and tell the owner then.
 
 ## Steps
 
