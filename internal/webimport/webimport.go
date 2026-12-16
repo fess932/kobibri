@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -349,6 +350,9 @@ func (im *Importer) Import(ctx context.Context, rawURL string, opts ImportOption
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("plan the download: %w", im.explain(err))
+	}
+	if err := im.ownCover(j); err != nil {
+		return Result{}, fmt.Errorf("put the owner's cover in: %w", err)
 	}
 
 	// What the cache already holds, and what this run will fetch. Without this
@@ -950,4 +954,23 @@ func (im *Importer) lookupBook(ctx context.Context, src novel.Source, remoteID s
 		return nil, ErrSiteSlow
 	}
 	return nil, err
+}
+
+func (im *Importer) ownCoverPath(j *job.Job) string {
+	return filepath.Join(filepath.Dir(im.booksDir), "covers", filepath.Base(j.Dir())+".jpg")
+}
+
+func (im *Importer) ownCover(j *job.Job) error {
+	st := j.State()
+	if st.Cover == nil {
+		return nil
+	}
+	data, err := os.ReadFile(im.ownCoverPath(j))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(j.Dir(), "assets", st.Cover.File), data, 0o644)
 }
