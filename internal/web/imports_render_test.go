@@ -183,3 +183,24 @@ func TestTheTranslationQueueListsBooksInOrderWithMoves(t *testing.T) {
 		t.Error("more than one book is marked as running")
 	}
 }
+
+func TestAWiderRangeTurnsDoneIntoTranslating(t *testing.T) {
+	tmpl := mustTemplates(t)
+	running := []webimport.Status{{URL: "https://example.test/x", Title: "Книга", Done: 40, Total: 40, Finished: true}}
+	withTracked(running, []webimport.Imported{{
+		URL: "https://example.test/x", Translation: &source.Progress{Total: 202, Translated: 40, Next: 41},
+	}})
+	var b strings.Builder
+	if err := tmpl.ExecuteTemplate(&b, "in-work", page{Lang: LangRU, InWork: &inWork{Running: running}}); err != nil {
+		t.Fatal(err)
+	}
+	html := b.String()
+	for _, want := range []string{"переведено 40 / 202 (19%)", "осталось перевести: 162", "Переводится"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("in-work lacks %q:\n%s", want, html)
+		}
+	}
+	if strings.Contains(html, "Готово") {
+		t.Errorf("a book with chapters left says done:\n%s", html)
+	}
+}

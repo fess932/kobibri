@@ -40,11 +40,14 @@ type Status struct {
 	Pieces     int
 	Attempt    int
 
-	Pausing bool
-	Waiting bool
+	Pausing     bool
+	Waiting     bool
+	Translating bool
 }
 
 func (s Status) PhaseFor() time.Duration { return time.Since(s.PhaseSince) }
+
+func (s Status) Left() int { return s.Chapters - s.Translated }
 
 func (s Status) TranslatedPercent() int {
 	if s.Chapters <= 0 {

@@ -309,7 +309,14 @@ func withTracked(running []webimport.Status, imported []webimport.Imported) {
 			running[i].Title = it.Title
 		}
 		running[i].Pausing = it.Paused
-		if p := it.Translation; p != nil && st.Phase != "" {
+		p := it.Translation
+		if p == nil {
+			continue
+		}
+		if st.Finished && st.Err == "" && !it.Paused && (p.Next != 0 || p.Queued > 0) {
+			running[i].Finished, running[i].Translating = false, true
+		}
+		if st.Phase != "" || running[i].Translating {
 			running[i].Chapters, running[i].Translated, running[i].Again = p.Total, p.Translated, p.Queued
 		}
 	}
@@ -338,7 +345,7 @@ func (s *Server) inWork(ctx context.Context) *inWork {
 			it := e.Book
 			row.Left = it.Translation.Total - it.Translation.Translated
 			for _, st := range w.Running {
-				row.Now = row.Now || (st.URL == it.URL && st.EditionID == it.EditionID && !st.Finished)
+				row.Now = row.Now || (st.URL == it.URL && st.EditionID == it.EditionID && !st.Finished && !st.Translating)
 			}
 		}
 		w.Queue = append(w.Queue, row)

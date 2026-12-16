@@ -21,6 +21,9 @@
             <div><strong>{{if .Chapters}}{{t $L (msg "imports.chapterOf" (printf "%d / %d" .Chapter .Chapters))}}{{else}}{{t $L "imports.bookInfo"}}{{end}}</strong> · {{t $L (printf "imports.stage.%s" .Phase)}}{{if .Pieces}} · {{t $L (msg "imports.piece" (printf "%d / %d" .Piece .Pieces))}}{{end}}{{if gt .Attempt 1}} · {{t $L (msg "imports.attempt" (printf "%d" .Attempt))}}{{end}} · {{since $L .PhaseSince}}</div>
             <progress class="import-progress" max="{{.Chapters}}" value="{{.Translated}}"></progress>
             <div class="hint">{{if .Again}}{{t $L (msg "imports.againQueued" (printf "%d" .Again))}} · {{end}}{{t $L (msg "imports.translated" (printf "%d / %d (%d%%)" .Translated .Chapters .TranslatedPercent))}}{{if .PerChapter}} · {{t $L (msg "imports.perChapter" (dur $L .PerChapter))}} · {{t $L (msg "imports.remaining" (dur $L .Remaining))}}{{end}}</div>
+            {{else if .Translating}}
+            <progress class="import-progress" max="{{.Chapters}}" value="{{.Translated}}"></progress>
+            <div class="hint">{{t $L (msg "imports.translated" (printf "%d / %d (%d%%)" .Translated .Chapters .TranslatedPercent))}}{{if .Left}} · {{t $L (msg "queue.left" (printf "%d" .Left))}}{{end}}{{if .Again}} · {{t $L (msg "imports.againQueued" (printf "%d" .Again))}}{{end}}</div>
             {{else if .Total}}
             <progress class="import-progress" max="{{.Total}}" value="{{.Done}}"></progress>
             <div class="hint">{{.Done}} / {{.Total}} ({{.Percent}}%){{if .ETA}} · {{t $L (msg "imports.remaining" (dur $L .ETA))}}{{end}}</div>
@@ -33,7 +36,7 @@
             {{else if .Finished}}<span class="pill pill-ok">{{t $L "pill.done"}}</span>
             {{else if .Waiting}}<span class="pill">{{t $L "imports.waiting"}}</span>
             {{else if .Again}}<span class="pill pill-accent">{{t $L "imports.translatingAgain"}}</span>
-            {{else if .Phase}}<span class="pill pill-accent">{{t $L "imports.translatingNow"}}</span>
+            {{else if or .Phase .Translating}}<span class="pill pill-accent">{{t $L "imports.translatingNow"}}</span>
             {{else}}<span class="pill pill-accent">{{t $L "imports.downloading"}}</span>{{end}}
           </td>
         </tr>
