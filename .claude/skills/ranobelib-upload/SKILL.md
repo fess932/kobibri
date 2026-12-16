@@ -22,9 +22,11 @@ user's own login. The site builds the request itself; nothing here guesses its A
   translations for it and create the markers); that queue is the only list of what is
   stale. Upload only chapters marked `ok`.
 - **Skip numbers already on the site.** Check the site's list first (step 3).
-- The title field gets the full heading, `Глава N. Название` (chapter 1 was entered so by
-  hand). The owner does not trust how the site displays the number field, so the number
-  stays in the title even though it also has its own field. kobibri builds it.
+- The title field gets only `Глава N`; the chapter's name opens the text as a level 2
+  heading (owner, 2026-12-16: the title field is capped at 160 characters). The owner does
+  not trust how the site displays the number field, so the number stays in the title even
+  though it also has its own field. kobibri builds both. Florida Man 1–30 went up with the
+  older `Глава N. Название` titles.
 - A new chapter shows "На модерации" on the site. That is normal.
 
 ## Steps
@@ -78,7 +80,7 @@ user's own login. The site builds the request itself; nothing here guesses its A
 After a retranslation, a chapter the site has gets the new text on its edit page,
 `https://ranobelib.me/ru/manga/<slug>/chapter/<volume>/<number>`. It has the same fields and
 editor as the add form, but its Том and Глава fields load empty: fill them as in step 4
-(check first that the title field starts with `Глава N.`, so it is the right page), then
+(check first that the title field starts with `Глава N`, so it is the right page), then
 click «Сохранить» (top right). The page stays put; confirm through the API instead:
 
 ```js
@@ -90,7 +92,8 @@ Measured 2026-12-15 on chapters 1–7: saving replaced the text and the title in
 
 ## Format
 
-kobibri (`internal/web/publish.go`, `editorDoc`) turns each paragraph of the translation into a ProseMirror paragraph and a
+kobibri (`internal/web/publish.go`, `editorDoc`) puts the chapter name first as a `heading`
+(the editor allows levels 1–6), then turns each paragraph of the translation into a ProseMirror paragraph and a
 line break inside a paragraph into `hardBreak`, the same document the site editor saves
 (chapter 1, entered by hand, is 103 plain-text paragraphs). The editor has no tables;
 bold and italics do not exist in the translation, which keeps paragraphs of plain text.

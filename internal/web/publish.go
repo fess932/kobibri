@@ -198,13 +198,17 @@ type siteChapter struct {
 }
 
 type editNode struct {
-	Type    string     `json:"type"`
-	Text    string     `json:"text,omitempty"`
-	Content []editNode `json:"content,omitempty"`
+	Type    string         `json:"type"`
+	Attrs   map[string]any `json:"attrs,omitempty"`
+	Text    string         `json:"text,omitempty"`
+	Content []editNode     `json:"content,omitempty"`
 }
 
-func editorDoc(paragraphs []string) *editNode {
+func editorDoc(heading string, paragraphs []string) *editNode {
 	doc := &editNode{Type: "doc", Content: []editNode{}}
+	if heading = strings.TrimSpace(heading); heading != "" {
+		doc.Content = append(doc.Content, editNode{Type: "heading", Attrs: map[string]any{"level": 2}, Content: []editNode{{Type: "text", Text: heading}}})
+	}
 	for _, p := range paragraphs {
 		para := editNode{Type: "paragraph"}
 		for i, line := range strings.Split(p, "\n") {
@@ -220,24 +224,11 @@ func editorDoc(paragraphs []string) *editNode {
 	return doc
 }
 
-func siteHeading(number, name string, index int) (string, string) {
+func siteHeading(number string, index int) (string, string) {
 	if number == "" {
 		number = strconv.Itoa(index)
 	}
-	if name = strings.TrimSpace(name); name != "" {
-		return number, fitHeading("Глава " + number + ". " + name)
-	}
 	return number, "Глава " + number
-}
-
-const siteHeadingMax = 160
-
-func fitHeading(h string) string {
-	r := []rune(h)
-	if len(r) <= siteHeadingMax {
-		return h
-	}
-	return strings.TrimRight(string(r[:siteHeadingMax-1]), " ,.;:—-") + "…"
 }
 
 func volumeOrFirst(v string) string {
@@ -282,7 +273,7 @@ func (s *Server) handleSiteChapters(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]siteChapter, 0, len(pub.Chapters))
 	for _, ch := range pub.Chapters {
-		number, name := siteHeading(ch.Number, ch.Name, ch.Index)
+		number, name := siteHeading(ch.Number, ch.Index)
 		out = append(out, siteChapter{
 			Index: ch.Index, Volume: volumeOrFirst(ch.Volume), Number: number,
 			Name: name, Done: ch.Done, Queued: ch.Queued,
@@ -316,10 +307,10 @@ func (s *Server) handleSiteChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t := texts[0]
-	number, name := siteHeading(t.Number, t.Name, t.Index)
+	number, name := siteHeading(t.Number, t.Index)
 	ch := siteChapter{
 		Index: t.Index, Volume: volumeOrFirst(t.Volume), Number: number, Name: name,
-		Done: true, Doc: editorDoc(t.Paragraphs),
+		Done: true, Doc: editorDoc(t.Name, t.Paragraphs),
 	}
 	for _, c := range pub.Chapters {
 		if c.Index == index {
