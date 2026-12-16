@@ -17,6 +17,9 @@
   color: var(--pl-ink);
   box-shadow: 0 24px 64px rgb(0 0 0 / 35%);
   overflow: hidden;
+  font-family: var(--sans, system-ui, sans-serif);
+  font-size: 15px;
+  line-height: 1.5;
 }
 .player[open] { display: flex; flex-direction: column; }
 .player::backdrop { background: rgb(10 11 16 / 55%); backdrop-filter: blur(3px); }

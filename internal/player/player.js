@@ -146,16 +146,12 @@
     if (!track) return;
     var i = cueAt(audio.currentTime);
     if (i === now) return;
-    if (now >= 0) spans[now].classList.remove("is-now");
-    for (var k = Math.min(now, i) + 1; k <= Math.max(now, i); k++) {
-      if (k >= 0 && spans[k]) spans[k].classList.toggle("is-past", k < i);
-    }
-    if (i < now) spans.slice(i + 1).forEach(function (s) { s.classList.remove("is-past"); });
+    spans.forEach(function (s, k) {
+      s.classList.toggle("is-past", k < i);
+      s.classList.toggle("is-now", k === i);
+    });
     now = i;
-    if (now >= 0) {
-      spans[now].classList.add("is-now");
-      if (follow && dlg.open) scrollToNow();
-    }
+    if (now >= 0 && follow && dlg.open) scrollToNow();
   }
 
   function color(name, fallback) {
@@ -264,6 +260,7 @@
       if (audio.paused) audio.play();
       return;
     }
+    if (b.classList.contains("is-loading")) return;
     b.classList.add("is-loading");
     fetch(b.dataset.playerTrack, {credentials: "same-origin"}).then(function (r) {
       if (!r.ok) throw new Error(r.status);

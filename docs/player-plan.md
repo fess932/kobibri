@@ -29,25 +29,25 @@ snaps to the nearest silent run.
 
 ## Steps
 
-1. **Paragraphs in segments.** `audiobook.Segment` gets `Para` (`"p"`), and `Mark` fills it
+1. ✓ **Paragraphs in segments.** `audiobook.Segment` gets `Para` (`"p"`), and `Mark` fills it
    in (0 is the title). An old file without it is shown one segment per paragraph.
-2. **Part durations.** `TTS.Chapter` also returns the duration of each part. `voiceNext`
+2. ✓ **Part durations.** `TTS.Chapter` also returns the duration of each part. `voiceNext`
    writes them to `NNNNN.parts.json`.
-3. **Package `internal/player`.**
+3. ✓ **Package `internal/player`.**
    - `Track{Duration, Peaks, Cues}` and `Cue{Start, End, Text, Para, Head}`.
    - `Peaks(samples, n)` computes the waveform: the maximum per bucket, normalised.
    - `player.js` and `player.css` are embedded, with `Assets` serving them.
    - It knows nothing about books or the TTS.
-4. **Building a track** (`audiobook.BuildTrack(wav, segs, parts)`).
+4. ✓ **Building a track** (`audiobook.BuildTrack(wav, segs, parts)`).
    - Peaks come from the PCM.
    - Part spans come from the recorded durations, or else from estimates snapped to silence.
    - Within a part, the time is split by characters over the sentences, and each sentence
      boundary snaps to a pause within ±2 s.
-5. **Cache and route.**
+5. ✓ **Cache and route.**
    - `Library.ChapterTrack` caches `NNNNN.track.json` and rebuilds it when the audio is
      newer. It decodes the opus through ffmpeg (`ToWAV`).
    - The route is `GET /imports/{id}/audio/{index}/track`.
-6. **The popup** (`player.js`), a native `<dialog>`:
+6. ✓ **The popup** (`player.js`), a native `<dialog>`:
    - At the top, the title and a close button.
    - Below that, the text as paragraphs of sentence spans. The current one is highlighted
      and scrolled into the middle. If the reader scrolls away, following stops, and a
@@ -59,9 +59,9 @@ snaps to the nearest silent run.
    - Closing the popup keeps playing. The button in the row shows the time, and clicking it
      opens the popup again.
    - Theme colours come from the page's CSS variables, light and dark.
-7. **Publish page.** The chapter button opens the popup. The voice samples keep the old
+7. ✓ **Publish page.** The chapter button opens the popup. The voice samples keep the old
    inline play.
-8. **Tests:**
+8. ✓ **Tests:**
    - `Mark` fills `Para`.
    - `Peaks`.
    - `BuildTrack` on a synthetic WAV, with known parts and with snapping.

@@ -427,6 +427,9 @@ func (im *Importer) voiceNext(ctx context.Context, bookID, voiceID string, asked
 		return false, err
 	}
 	im.library.Unwant(bookID, index)
+	if _, err := im.library.ChapterTrack(ctx, bookID, index); err != nil {
+		slog.Warn("building a chapter's track", "book", bookID, "chapter", index, "err", err)
+	}
 	im.voice.mu.Lock()
 	im.voice.took[bookID] = time.Since(began)
 	im.voice.mu.Unlock()
