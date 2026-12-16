@@ -1,7 +1,7 @@
 github.com/dustin/go-humanize v1.0.1 h1:GzkhY7T5VNhEkwH0PVJgjz+fX1rhBrR7pRT3mDkpeCY=
 github.com/dustin/go-humanize v1.0.1/go.mod h1:Mu1zIs6XwVuF/gI1OepvI0qD18qycQx+mFykh5fBlto=
-github.com/fess932/novelkit v0.13.1 h1:9qif5MKk47xsNFYK+p+Za9vM3w9M1Tge4F1hFlKz9P4=
-github.com/fess932/novelkit v0.13.1/go.mod h1:DEQGa6OFqlr7WLKeqsfXiSkpjNf+or1cz8mlIB+o79s=
+github.com/fess932/novelkit v0.13.2 h1:dOy32pCqfQqhgErkdPFy0eh5LpEF1MUDH5uf0b/y02A=
+github.com/fess932/novelkit v0.13.2/go.mod h1:DEQGa6OFqlr7WLKeqsfXiSkpjNf+or1cz8mlIB+o79s=
 github.com/fess932/ntranslate v0.12.0 h1:yhK3PThW9qCsKTx8Ny60R+hH0pr7bx4/veQHAfUtN8s=
 github.com/fess932/ntranslate v0.12.0/go.mod h1:8ZSYWp5RtCSBQJj1C6L0NSViwGMfYvf9aAOMVUNh5uE=
 github.com/gen2brain/jpegli v0.4.2 h1:m8/fIKEgvt+l/rh9STDZcm3wdXoktaPmhki4F3OKpO8=
