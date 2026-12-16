@@ -71,7 +71,10 @@ user's own login. The site builds the request itself; nothing here guesses its A
 
    `want` and `got` must match. Then click «Создать» (top right of the form). The tab moves
    to `/ru/manga/<slug>/chapter/<volume>/<number>`, the new chapter's edit page: that is
-   the success signal. Wait a few seconds between chapters.
+   the success signal. Wait 15 seconds between chapters (owner,
+   2026-12-16). Too soon and «Создать» shows a seconds countdown and does nothing: wait it
+   out and click again. Right after navigating, the form fields may not exist yet: wait for
+   them before filling.
 
 5. Re-run the list from step 3 to confirm and report what went up.
 
