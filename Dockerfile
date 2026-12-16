@@ -3,7 +3,7 @@
 # matching C toolchain.
 # The build stage runs on the host's own architecture and cross-compiles, so a
 # multi-arch image costs one build rather than one emulated build per platform.
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM mirror.gcr.io/library/golang:1.27-alpine AS build
 
 WORKDIR /src
 
@@ -17,7 +17,7 @@ ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
     go build -trimpath -ldflags="-s -w" -o /out/kobibri ./cmd/kobibri
 
-FROM alpine:3.21
+FROM mirror.gcr.io/library/alpine:3.21
 
 # ca-certificates is needed to reach the Kobo store when proxying is on;
 # tzdata so timestamps in the interface match the operator's clock;
