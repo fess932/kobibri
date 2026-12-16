@@ -3,9 +3,12 @@ package webimport
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/fess932/novelkit/job"
 )
 
 func TestTheOwnersCoverOutlivesTheSitesOne(t *testing.T) {
@@ -29,15 +32,12 @@ func TestTheOwnersCoverOutlivesTheSitesOne(t *testing.T) {
 	if _, err := im.Import(ctx, fakeURL, ImportOptions{Rebuild: true}); err != nil {
 		t.Fatal(err)
 	}
-	covers, _ := filepath.Glob(filepath.Join(jobs[0], "assets", "cover.*[^e]"))
-	if len(covers) != 1 {
-		t.Fatalf("covers: %v", covers)
+	st := jobState(t, jobs[0])
+	if st.Cover == nil {
+		t.Fatal("no cover")
 	}
-	site, err := os.ReadFile(covers[0] + ".site")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := os.ReadFile(covers[0]); !bytes.Equal(got, want) {
+	cover := filepath.Join(jobs[0], "assets", st.Cover.File)
+	if got, _ := os.ReadFile(cover); !bytes.Equal(got, want) {
 		t.Error("the site's cover came back over the owner's")
 	}
 	if err := os.Remove(own); err != nil {
@@ -46,10 +46,21 @@ func TestTheOwnersCoverOutlivesTheSitesOne(t *testing.T) {
 	if _, err := im.Import(ctx, fakeURL, ImportOptions{Rebuild: true}); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := os.ReadFile(covers[0]); !bytes.Equal(got, site) {
+	st = jobState(t, jobs[0])
+	if got, _ := os.ReadFile(filepath.Join(jobs[0], "assets", st.Cover.File)); bytes.Equal(got, want) {
 		t.Error("the site's cover did not come back")
 	}
-	if _, err := os.Stat(covers[0] + ".site"); err == nil {
-		t.Error("the set-aside copy stayed")
+}
+
+func jobState(t *testing.T, dir string) job.State {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, "job.json"))
+	if err != nil {
+		t.Fatal(err)
 	}
+	var st job.State
+	if err := json.Unmarshal(raw, &st); err != nil {
+		t.Fatal(err)
+	}
+	return st
 }

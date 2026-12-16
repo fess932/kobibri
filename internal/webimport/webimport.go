@@ -961,28 +961,14 @@ func (im *Importer) coverFile(jobDir string) string {
 }
 
 func (im *Importer) ownCover(j *job.Job) error {
-	st := j.State()
-	if st.Cover == nil {
-		return nil
-	}
-	asset := filepath.Join(j.Dir(), "assets", st.Cover.File)
-	site := asset + ".site"
 	data, err := os.ReadFile(im.coverFile(filepath.Base(j.Dir())))
 	if errors.Is(err, fs.ErrNotExist) {
-		if err := os.Rename(site, asset); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(site); errors.Is(err, fs.ErrNotExist) {
-		if err := os.Rename(asset, site); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-	}
-	return os.WriteFile(asset, data, 0o644)
+	return j.SetCover(data, "jpg")
 }
 
 func (im *Importer) jobDirOf(ctx context.Context, bookID string) (string, error) {
