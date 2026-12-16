@@ -208,7 +208,7 @@ type editNode struct {
 func editorDoc(heading string, paragraphs []string) *editNode {
 	doc := &editNode{Type: "doc", Content: []editNode{}}
 	if heading = strings.TrimSpace(heading); heading != "" {
-		doc.Content = append(doc.Content, editNode{Type: "heading", Attrs: map[string]any{"level": 2}, Content: []editNode{{Type: "text", Text: heading}}})
+		doc.Content = append(doc.Content, editNode{Type: "heading", Attrs: map[string]any{"level": 2, "textAlign": "center"}, Content: []editNode{{Type: "text", Text: heading}}})
 	}
 	for _, p := range paragraphs {
 		para := editNode{Type: "paragraph"}

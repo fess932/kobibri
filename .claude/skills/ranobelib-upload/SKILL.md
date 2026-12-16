@@ -23,7 +23,7 @@ user's own login. The site builds the request itself; nothing here guesses its A
   stale. Upload only chapters marked `ok`.
 - **Skip numbers already on the site.** Check the site's list first (step 3).
 - The title field gets only `Глава N`; the chapter's name opens the text as a level 2
-  heading (owner, 2026-12-16: the title field is capped at 160 characters). The owner does
+  heading, centred (owner, 2026-12-16: the title field is capped at 160 characters). The owner does
   not trust how the site displays the number field, so the number stays in the title even
   though it also has its own field. kobibri builds both. Florida Man 1–30 went up with the
   older `Глава N. Название` titles.

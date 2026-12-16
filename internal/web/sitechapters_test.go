@@ -11,7 +11,7 @@ import (
 func TestEditorDocKeepsParagraphsAndLineBreaks(t *testing.T) {
 	got, _ := json.Marshal(editorDoc(" Человек из Флориды ", []string{"Первый абзац.", "строка\nвторая", "<b>не разметка</b>"}))
 	want := `{"type":"doc","content":[` +
-		`{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Человек из Флориды"}]},` +
+		`{"type":"heading","attrs":{"level":2,"textAlign":"center"},"content":[{"type":"text","text":"Человек из Флориды"}]},` +
 		`{"type":"paragraph","content":[{"type":"text","text":"Первый абзац."}]},` +
 		`{"type":"paragraph","content":[{"type":"text","text":"строка"},{"type":"hardBreak"},{"type":"text","text":"вторая"}]},` +
 		`{"type":"paragraph","content":[{"type":"text","text":"\u003cb\u003eне разметка\u003c/b\u003e"}]}]}`
