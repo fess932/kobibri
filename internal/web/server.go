@@ -179,6 +179,8 @@ func (s *Server) Mount() http.Handler {
 	mux.HandleFunc("GET /imports/lookup", s.requireLogin(s.handleImportLookupRevisited))
 	mux.HandleFunc("POST /imports", s.requireLogin(s.emits(s.handleImportStart, events.Imports)))
 	mux.HandleFunc("POST /imports/{id}/refresh", s.requireLogin(s.emits(s.handleImportRefresh, events.Imports)))
+	mux.HandleFunc("POST /imports/{id}/cover", s.requireLogin(s.emits(s.handleCoverUpload, events.Imports, events.Library)))
+	mux.HandleFunc("POST /imports/{id}/cover/reset", s.requireLogin(s.emits(s.handleCoverReset, events.Imports, events.Library)))
 	mux.HandleFunc("POST /imports/{id}/rebuild", s.requireLogin(s.emits(s.handleImportRebuild, events.Imports)))
 	mux.HandleFunc("POST /imports/{id}/range", s.requireLogin(s.emits(s.handleImportRange, events.Imports)))
 	mux.HandleFunc("POST /imports/{id}/redownload", s.requireLogin(s.emits(s.handleImportRedownload, events.Imports)))

@@ -956,8 +956,8 @@ func (im *Importer) lookupBook(ctx context.Context, src novel.Source, remoteID s
 	return nil, err
 }
 
-func (im *Importer) ownCoverPath(j *job.Job) string {
-	return filepath.Join(filepath.Dir(im.booksDir), "covers", filepath.Base(j.Dir())+".jpg")
+func (im *Importer) coverFile(jobDir string) string {
+	return filepath.Join(filepath.Dir(im.booksDir), "covers", jobDir+".jpg")
 }
 
 func (im *Importer) ownCover(j *job.Job) error {
@@ -965,12 +965,58 @@ func (im *Importer) ownCover(j *job.Job) error {
 	if st.Cover == nil {
 		return nil
 	}
-	data, err := os.ReadFile(im.ownCoverPath(j))
+	asset := filepath.Join(j.Dir(), "assets", st.Cover.File)
+	site := asset + ".site"
+	data, err := os.ReadFile(im.coverFile(filepath.Base(j.Dir())))
 	if errors.Is(err, fs.ErrNotExist) {
+		if err := os.Rename(site, asset); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(j.Dir(), "assets", st.Cover.File), data, 0o644)
+	if _, err := os.Stat(site); errors.Is(err, fs.ErrNotExist) {
+		if err := os.Rename(asset, site); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return os.WriteFile(asset, data, 0o644)
+}
+
+func (im *Importer) jobDirOf(ctx context.Context, bookID string) (string, error) {
+	var dir string
+	err := im.store.Reader().QueryRowContext(ctx, `
+		select w.job_dir from web_imports w
+		join source_books sb on sb.id = w.source_book_id
+		where sb.book_id = ? limit 1`, bookID).Scan(&dir)
+	return dir, err
+}
+
+func (im *Importer) CoverState(ctx context.Context, bookID string) (editable, own bool) {
+	dir, err := im.jobDirOf(ctx, bookID)
+	if err != nil {
+		return false, false
+	}
+	_, err = os.Stat(im.coverFile(dir))
+	return true, err == nil
+}
+
+func (im *Importer) SetCover(ctx context.Context, bookID string, jpeg []byte) error {
+	dir, err := im.jobDirOf(ctx, bookID)
+	if err != nil {
+		return err
+	}
+	path := im.coverFile(dir)
+	if jpeg == nil {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, jpeg, 0o644)
 }

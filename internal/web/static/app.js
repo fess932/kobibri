@@ -195,3 +195,157 @@
   audio.addEventListener("ended", function () { reset(current()); audio.currentTime = 0; });
   document.addEventListener("htmx:after:swap", paint);
 })();
+
+(function () {
+  var maxBytes = 20 << 20, minW = 300, minH = 400, sharpH = 1000, outW = 1200, wholeMax = 1800;
+
+  function note(form, text, kind) {
+    var p = form.querySelector("[data-cover-note]");
+    if (!p.dataset.hint) p.dataset.hint = p.textContent;
+    p.textContent = text || p.dataset.hint;
+    p.classList.toggle("is-bad", kind === "bad");
+    p.classList.toggle("is-warn", kind === "warn");
+  }
+
+  function fail(form, text) {
+    form._crop = null;
+    form.querySelector(".cover-stage").hidden = true;
+    form.querySelector("[type=submit]").disabled = true;
+    note(form, text, "bad");
+  }
+
+  function aspect(form) { return parseFloat(form.querySelector("[data-cover-shape]").value) || 0; }
+
+  function layout(form) {
+    var c = form._crop, canvas = form.querySelector("canvas"), a = aspect(form);
+    canvas.width = 480;
+    canvas.height = Math.round(a ? 480 / a : 480 * c.img.naturalHeight / c.img.naturalWidth);
+    form.querySelector("[data-cover-zoom]").disabled = !a;
+    if (!a) c.zoom = 1;
+    c.x = canvas.width / 2;
+    c.y = canvas.height / 2;
+    draw(form);
+  }
+
+  function scale(form) {
+    var c = form._crop, canvas = form.querySelector("canvas");
+    var fit = Math.max(canvas.width / c.img.naturalWidth, canvas.height / c.img.naturalHeight);
+    return fit * c.zoom;
+  }
+
+  function draw(form) {
+    var c = form._crop, canvas = form.querySelector("canvas"), ctx = canvas.getContext("2d");
+    var s = scale(form), w = c.img.naturalWidth * s, h = c.img.naturalHeight * s;
+    c.x = Math.min(w / 2, Math.max(canvas.width - w / 2, c.x));
+    c.y = Math.min(h / 2, Math.max(canvas.height - h / 2, c.y));
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(c.img, c.x - w / 2, c.y - h / 2, w, h);
+    var used = aspect(form) ? canvas.height / s : c.img.naturalHeight;
+    if (used < sharpH) note(form, form.dataset.lowRes, "warn");
+    else note(form);
+  }
+
+  function load(form, file) {
+    if (!file) return;
+    if (file.size > maxBytes) return fail(form, form.dataset.tooBig);
+    var img = new Image();
+    img.onerror = function () { fail(form, form.dataset.notImage); };
+    img.onload = function () {
+      if (img.naturalWidth < minW || img.naturalHeight < minH) return fail(form, form.dataset.tooSmall);
+      form._crop = { img: img, zoom: 1, x: 0, y: 0 };
+      form.querySelector("[data-cover-zoom]").value = 1;
+      form.querySelector(".cover-stage").hidden = false;
+      form.querySelector("[type=submit]").disabled = false;
+      layout(form);
+    };
+    img.src = URL.createObjectURL(file);
+  }
+
+  function zoom(form, z) {
+    var c = form._crop;
+    if (!c || !aspect(form)) return;
+    c.zoom = Math.min(4, Math.max(1, z));
+    form.querySelector("[data-cover-zoom]").value = c.zoom;
+    draw(form);
+  }
+
+  function render(form) {
+    var c = form._crop, canvas = form.querySelector("canvas"), a = aspect(form), out = document.createElement("canvas");
+    var iw = c.img.naturalWidth, ih = c.img.naturalHeight;
+    if (a) {
+      var s = scale(form);
+      out.width = outW;
+      out.height = Math.round(outW / a);
+      out.getContext("2d").drawImage(c.img,
+        (iw * s / 2 - c.x) / s, (ih * s / 2 - c.y) / s, canvas.width / s, canvas.height / s,
+        0, 0, out.width, out.height);
+    } else {
+      var f = Math.min(1, wholeMax / Math.max(iw, ih));
+      out.width = Math.round(iw * f);
+      out.height = Math.round(ih * f);
+      out.getContext("2d").drawImage(c.img, 0, 0, out.width, out.height);
+    }
+    return new Promise(function (done) { out.toBlob(done, "image/jpeg", 0.9); });
+  }
+
+  document.addEventListener("click", function (e) {
+    var open = e.target.closest("[data-cover-open]");
+    if (open) document.getElementById(open.dataset.coverOpen).showModal();
+    var close = e.target.closest("[data-cover-close]");
+    if (close) close.closest("dialog").close();
+  });
+
+  document.addEventListener("change", function (e) {
+    var form = e.target.closest("[data-cover-form]");
+    if (!form) return;
+    if (e.target.type === "file") load(form, e.target.files[0]);
+    else if (e.target.matches("[data-cover-shape]") && form._crop) layout(form);
+  });
+
+  document.addEventListener("input", function (e) {
+    if (e.target.matches("[data-cover-zoom]")) zoom(e.target.closest("[data-cover-form]"), parseFloat(e.target.value));
+  });
+
+  document.addEventListener("wheel", function (e) {
+    var form = e.target.closest("[data-cover-form]");
+    if (!form || e.target.tagName !== "CANVAS" || !form._crop) return;
+    e.preventDefault();
+    zoom(form, form._crop.zoom * Math.exp(-e.deltaY * 0.002));
+  }, { passive: false });
+
+  var drag = null;
+  document.addEventListener("pointerdown", function (e) {
+    var form = e.target.closest("[data-cover-form]");
+    if (!form || e.target.tagName !== "CANVAS" || !form._crop) return;
+    e.target.setPointerCapture(e.pointerId);
+    drag = { form: form, x: e.clientX, y: e.clientY, k: e.target.width / e.target.clientWidth };
+  });
+  document.addEventListener("pointermove", function (e) {
+    if (!drag) return;
+    var c = drag.form._crop;
+    c.x += (e.clientX - drag.x) * drag.k;
+    c.y += (e.clientY - drag.y) * drag.k;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    draw(drag.form);
+  });
+  document.addEventListener("pointerup", function () { drag = null; });
+  document.addEventListener("pointercancel", function () { drag = null; });
+
+  document.addEventListener("submit", function (e) {
+    var form = e.target.closest("[data-cover-form]");
+    if (!form || !form._crop) return;
+    e.preventDefault();
+    var button = form.querySelector("[type=submit]");
+    button.disabled = true;
+    render(form).then(function (blob) {
+      var data = new FormData(form);
+      data.set("cover", blob, "cover.jpg");
+      return fetch(form.action, { method: "POST", body: data, credentials: "same-origin" });
+    }).then(function (res) {
+      location.href = res.url;
+    }).catch(function () {
+      button.disabled = false;
+    });
+  });
+})();

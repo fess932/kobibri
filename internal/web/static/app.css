@@ -766,3 +766,22 @@ tr.is-missing td { color: var(--ink-faint); }
 }
 .play .play-icon { width: 1.1em; font-size: 0.8em; color: var(--accent); text-align: center; }
 .play.is-on { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+.cover-change { display: block; margin-top: 8px; }
+.cover-dialog {
+  border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink);
+  padding: 20px; width: min(420px, calc(100vw - 24px)); box-shadow: var(--shadow);
+}
+.cover-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.cover-dialog h2 { margin: 0 0 12px; }
+.cover-dialog label { display: block; margin: 8px 0; color: var(--ink-muted); font-size: 0.9rem; }
+.cover-dialog select, .cover-dialog input[type=range] { display: block; width: 100%; margin-top: 4px; }
+.cover-stage canvas {
+  display: block; width: 100%; height: auto; max-height: 60vh; object-fit: contain;
+  background: var(--surface-sunk); border-radius: var(--radius); cursor: grab; touch-action: none;
+}
+.cover-stage canvas:active { cursor: grabbing; }
+.cover-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cover-actions { display: flex; gap: 8px; margin-top: 12px; }
+.cover-dialog [data-cover-note].is-bad { color: var(--bad); }
+.cover-dialog [data-cover-note].is-warn { color: var(--warn); }
