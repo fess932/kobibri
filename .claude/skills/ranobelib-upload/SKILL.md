@@ -22,6 +22,11 @@ user's own login. The site builds the request itself; nothing here guesses its A
   translations for it and create the markers); that queue is the only list of what is
   stale. Upload only chapters marked `ok`.
 - **Skip numbers already on the site.** Check the site's list first (step 3).
+- **Never upload into a title the moderator rejected.** Before the first chapter, read the
+  notifications (`/api/notifications?page=1&notification_type=other&read_type=all`) for the
+  title. A rejected title takes its chapters down with it (The Exploding Brain Hole, 2026-12-18:
+  title rejected for "нет кит названия", 49 of 50 uploaded chapters removed). Stop and tell
+  the owner the reason instead.
 - The title field gets only `Глава N`; the chapter's name opens the text as a level 2
   heading, centred (owner, 2026-12-16: the title field is capped at 160 characters). The owner does
   not trust how the site displays the number field, so the number stays in the title even

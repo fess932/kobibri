@@ -23,6 +23,7 @@ func TestEditorDocKeepsParagraphsAndLineBreaks(t *testing.T) {
 func TestTheHeadingDropsTheNumberTheNameRepeats(t *testing.T) {
 	for name, want := range map[string]string{
 		"001-Чэнь Ю": "Чэнь Ю", "010 — Успех": "Успех", "12. Двенадцать": "12. Двенадцать", "Без номера": "Без номера",
+		"Глава 1: Гамма-всплеск": "Гамма-всплеск", "глава 1 Гамма": "Гамма", "Глава 12: Чужая": "Глава 12: Чужая", "Глава 1": "Глава 1",
 	} {
 		number := "1"
 		if want == "Успех" {

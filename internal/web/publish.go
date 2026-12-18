@@ -257,10 +257,10 @@ func editorDoc(heading string, paragraphs []string) *editNode {
 	return doc
 }
 
-var leadingNumber = regexp.MustCompile(`^\s*0*(\d+)\s*[-—–.:]\s*`)
+var leadingNumber = regexp.MustCompile(`(?i)^\s*(?:глава\s*0*(\d+)\s*[-—–.:]?|0*(\d+)\s*[-—–.:])\s*`)
 
 func withoutNumber(name, number string) string {
-	if m := leadingNumber.FindStringSubmatch(name); m != nil && m[1] == strings.TrimLeft(number, "0") {
+	if m := leadingNumber.FindStringSubmatch(name); m != nil && m[1]+m[2] == strings.TrimLeft(number, "0") && len(m[0]) < len(name) {
 		return name[len(m[0]):]
 	}
 	return name
