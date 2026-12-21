@@ -79,12 +79,26 @@ user's own login. The site builds the request itself; nothing here guesses its A
 
    `want` and `got` must match. Then click «Создать» (top right of the form). The tab moves
    to `/ru/manga/<slug>/chapter/<volume>/<number>`, the new chapter's edit page: that is
-   the success signal. Wait 15 seconds between chapters (owner,
+   the success signal, though it sometimes never comes: check the list from step 3
+   before clicking again. Wait 15 seconds between chapters (owner,
    2026-12-16). Too soon and «Создать» shows a seconds countdown and does nothing: wait it
    out and click again. Right after navigating, the form fields may not exist yet: wait for
    them before filling.
 
 5. Re-run the list from step 3 to confirm and report what went up.
+
+## Many chapters: run it in the page
+
+For more than a handful, drive the form from a ranobelib.me page instead of one tool call
+per chapter (2026-12-21, about 200 chapters over three books). Open any ranobelib.me page
+and leave the tab alone; the script loads `/ru/book/<slug>/add-chapter` into a same-origin
+iframe, fills it as in step 4 through the iframe's own `HTMLInputElement` and `Event`,
+clicks «Создать», and counts a chapter as made only when the site's chapter list (step 3)
+has its `volume/number`; the redirect sometimes never comes although the chapter is made.
+Before each chapter it checks that list too, so a rerun never makes a duplicate. It waits
+20 seconds after each chapter; on «Превышен лимит запросов» (seen after eight chapters with
+no pause) it waits 3 minutes and tries again. Progress goes to `window.__log`, read it with
+short calls (a tool call times out at 45 s). Navigating that tab stops the run.
 
 ## Updating a chapter already on the site
 
