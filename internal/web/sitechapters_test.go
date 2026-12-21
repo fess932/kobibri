@@ -1,11 +1,15 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/fess932/kobibri/internal/store"
 )
 
 func TestEditorDocKeepsParagraphsAndLineBreaks(t *testing.T) {
@@ -58,5 +62,25 @@ func TestSiteChaptersNeedAPassForThatBook(t *testing.T) {
 				t.Errorf("pass %q: status %d, cors %q", pass, rec.Code, rec.Header().Get("Access-Control-Allow-Origin"))
 			}
 		}
+	}
+}
+
+func TestAPassOutlivesARestart(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "k.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := loadReadPassKey(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	pass := newReadPass("book", 1, time.Now())
+	readSecret = []byte("a key the next process would make on its own......")
+	if err := loadReadPassKey(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := readPassUser(pass, "book", time.Now()); !ok {
+		t.Fatal("a pass made before the restart is refused after it")
 	}
 }

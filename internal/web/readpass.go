@@ -1,11 +1,14 @@
 package web
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -28,6 +31,24 @@ func readPassKey() []byte {
 		_, _ = rand.Read(readSecret)
 	})
 	return readSecret
+}
+
+func loadReadPassKey(ctx context.Context, st *store.Store) error {
+	v, err := store.GetKV(ctx, st.Reader(), "read_pass_key")
+	if err != nil {
+		return fmt.Errorf("read the reader pass key: %w", err)
+	}
+	key, err := hex.DecodeString(v)
+	if err != nil || len(key) != 32 {
+		key = make([]byte, 32)
+		_, _ = rand.Read(key)
+		if err := store.SetKV(ctx, st.Writer(), "read_pass_key", hex.EncodeToString(key)); err != nil {
+			return fmt.Errorf("keep the reader pass key: %w", err)
+		}
+	}
+	readSecretOnce.Do(func() {})
+	readSecret = key
+	return nil
 }
 
 func signReadPass(bookID string, userID, expires int64) []byte {

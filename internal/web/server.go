@@ -109,6 +109,9 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	if err := s.bootstrapAdmin(ctx, opts.AdminPassword); err != nil {
 		return nil, err
 	}
+	if err := loadReadPassKey(ctx, s.store); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
