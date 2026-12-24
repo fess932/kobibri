@@ -3,17 +3,18 @@
 {{$d := .Data}}
 {{$L := .Lang}}
 
-<div class="page-head">
+<div class="page-head overview">
   <div>
     <h1>{{t $L "dash.title"}}</h1>
     <p>{{t $L "dash.lede"}}</p>
+    {{if .User.IsAdmin}}
+    <div class="actions">
+      <a class="btn" href="/sources">{{t $L "nav.sources"}}</a>
+      <a class="btn btn-primary" href="/devices">{{t $L "dash.setup"}}</a>
+    </div>
+    {{end}}
   </div>
-  {{if .User.IsAdmin}}
-  <div class="actions">
-    <a class="btn" href="/sources">{{t $L "nav.sources"}}</a>
-    <a class="btn btn-primary" href="/devices">{{t $L "dash.setup"}}</a>
-  </div>
-  {{end}}
+  <img src="{{asset "shelf.svg"}}" width="240" height="150" alt="">
 </div>
 
 {{if $d.Warnings}}
@@ -29,26 +30,26 @@
 
 <dl class="tiles">
   <div class="tile">
-    <dt>{{t $L "dash.books"}}</dt>
+    <dt>{{template "icon" "library"}}{{t $L "dash.books"}}</dt>
     <dd>{{num $d.Stats.Books}}<span class="sub">{{num $d.Stats.Syncable}} {{t $L "dash.readyForKobo"}}</span></dd>
   </div>
   <div class="tile">
-    <dt>{{t $L "dash.sources"}}</dt>
+    <dt>{{template "icon" "sources"}}{{t $L "dash.sources"}}</dt>
     <dd>{{num $d.Stats.Sources}}<span class="sub">
       {{if $d.Stats.SourcesBroken}}{{$d.Stats.SourcesBroken}} {{t $L "dash.needAttention"}}{{else}}{{t $L "dash.allHealthy"}}{{end}}
     </span></dd>
   </div>
   <div class="tile">
-    <dt>{{t $L "dash.readers"}}</dt>
+    <dt>{{template "icon" "readers"}}{{t $L "dash.readers"}}</dt>
     <dd>{{num $d.Stats.Devices}}<span class="sub">{{num $d.Stats.Collections}} {{t $L "dash.collections"}}</span></dd>
   </div>
   <div class="tile">
-    <dt>{{t $L "dash.converted"}}</dt>
+    <dt>{{template "icon" "converted"}}{{t $L "dash.converted"}}</dt>
     <dd>{{num $d.Stats.KepubCached}}<span class="sub">{{bytes $d.Stats.KepubCacheSize}} {{t $L "dash.onDisk"}}</span></dd>
   </div>
   {{if $d.Stats.Unavailable}}
   <div class="tile">
-    <dt>{{t $L "dash.gone"}}</dt>
+    <dt>{{template "icon" "gone"}}{{t $L "dash.gone"}}</dt>
     <dd>{{num $d.Stats.Unavailable}}<span class="sub">{{t $L "dash.goneSafe"}}</span></dd>
   </div>
   {{end}}
@@ -157,7 +158,7 @@
 {{define "book-card"}}
 {{$L := .Lang}}{{with .B}}
 <article class="book {{if not .Syncable}}is-dim{{end}}">
-  <a class="cover-link" href="/books/{{.ID}}">
+  <a class="cover-link" aria-label="{{.Title}}" href="/books/{{.ID}}">
     {{/* The image id changes when the cover does, which is what gets a browser
          to fetch it again — the address is otherwise the same forever. */}}
     <img class="cover" src="/books/{{.ID}}/cover{{if .CoverImageID}}?v={{.CoverImageID}}{{end}}"

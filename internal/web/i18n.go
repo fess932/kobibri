@@ -105,6 +105,7 @@ var catalog = map[string]map[Lang]string{
 	// Chrome
 	"app.tagline":          {LangEN: "Your Calibre shelves, on your Kobo.", LangRU: "Ваши полки Calibre — на вашей Kobo."},
 	"nav.overview":         {LangEN: "Overview", LangRU: "Обзор"},
+	"nav.menu":             {LangEN: "Menu", LangRU: "Меню"},
 	"nav.library":          {LangEN: "Library", LangRU: "Библиотека"},
 	"nav.series":           {LangEN: "Series", LangRU: "Серии"},
 	"nav.books":            {LangEN: "Books", LangRU: "Книги"},

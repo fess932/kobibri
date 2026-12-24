@@ -31,7 +31,7 @@
 <div class="grid">
   {{range $d.Rows}}
   <article class="book">
-    <a class="cover-link" href="/series/{{.UUID}}">
+    <a class="cover-link" aria-label="{{.Name}}" href="/series/{{.UUID}}">
       {{/* The cover is the first book's, addressed by book: a series has no
            image of its own, and the opening volume is what a person pictures. */}}
       <img class="cover" src="/books/{{.FirstBookID}}/cover{{if .CoverImageID}}?v={{.CoverImageID}}{{end}}"

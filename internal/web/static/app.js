@@ -349,3 +349,18 @@
     });
   });
 })();
+
+// Keep the navigation visible when JavaScript is unavailable.
+document.documentElement.classList.add("has-js");
+document.addEventListener("click", function (event) {
+  var toggle = event.target.closest(".menu-toggle");
+  if (toggle) toggle.setAttribute("aria-expanded", toggle.getAttribute("aria-expanded") !== "true");
+});
+document.addEventListener("keydown", function (event) {
+  if (event.key !== "Escape") return;
+  var toggle = document.querySelector('.menu-toggle[aria-expanded="true"]');
+  if (toggle && toggle.offsetWidth) {
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.focus();
+  }
+});
